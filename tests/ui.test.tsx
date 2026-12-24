@@ -92,8 +92,10 @@ it('provides a keyboard-accessible theme control', () => {
   style.mockReturnValue({ colorScheme: 'light' } as CSSStyleDeclaration);
   fireEvent.click(toggle);
   expect(document.documentElement.dataset.theme).toBe('dark');
+  expect(document.cookie).toContain('collabedge_theme=dark');
   style.mockReturnValue({ colorScheme: 'dark' } as CSSStyleDeclaration);
   fireEvent.click(toggle);
   expect(document.documentElement.dataset.theme).toBe('light');
+  expect(document.cookie).toContain('collabedge_theme=light');
   style.mockRestore();
 });

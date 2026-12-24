@@ -1,5 +1,11 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import {
+  localeCookie,
+  parseLocale,
+  translate,
+  type MessageKey,
+} from '../i18n/messages';
 import { currentUserForToken } from './session';
 
 export function safeReturnTo(value: unknown): string {
@@ -10,6 +16,15 @@ export function safeReturnTo(value: unknown): string {
   )
     return value;
   return '/workspaces';
+}
+
+export async function pageLocale() {
+  return parseLocale((await cookies()).get(localeCookie)?.value);
+}
+
+/** Page metadata; the root layout's template appends the product name. */
+export async function pageTitle(title: MessageKey) {
+  return { title: translate(await pageLocale(), title) };
 }
 
 export async function pageUser() {

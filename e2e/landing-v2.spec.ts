@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { test, expect, isolatedContext, setLanguage } from './fixture';
 
 test('landing keeps its public paths visible without JavaScript', async ({
@@ -46,6 +47,8 @@ test('landing fits small screens in both languages and themes', async ({
   for (const width of [320, 375, 390, 768, 1024, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/');
+    // Setting data-theme before hydration would be a server/client mismatch.
+    await expect(page.getByRole('radio', { name: 'English' })).toBeEnabled();
     for (const locale of ['en', 'zh-TW']) {
       await setLanguage(page, locale);
       await expect(page.locator('.skip-link')).toHaveText(
@@ -92,6 +95,30 @@ test('landing remains operable with forced colors and 200% zoom', async ({
     clientWidth: document.documentElement.clientWidth,
   }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
+});
+
+test('selected segments stay distinguishable with forced colors', async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+  await page.goto('/');
+  const language = page.getByRole('radiogroup', { name: 'Language / 語言' });
+  await expect(language.getByRole('radio', { name: 'English' })).toBeEnabled();
+  const background = (locator: Locator) =>
+    locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const english = language.getByText('EN', { exact: true });
+  const chinese = language.getByText('中', { exact: true });
+  const selected = await background(english);
+  expect(await background(chinese)).not.toBe(selected);
+  await setLanguage(page, 'zh-TW');
+  await expect.poll(() => background(chinese)).toBe(selected);
+  await expect.poll(() => background(english)).not.toBe(selected);
+
+  const pressed = page.locator('button[aria-pressed="true"]');
+  const unpressed = page.locator('button[aria-pressed="false"]').first();
+  await expect(pressed).toHaveCount(1);
+  expect(await background(pressed)).toBe(selected);
+  expect(await background(unpressed)).not.toBe(selected);
 });
 
 test('product preview uses demo board titles in both languages', async ({

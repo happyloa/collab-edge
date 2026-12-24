@@ -72,6 +72,7 @@ export function PasswordResetForm({
           <div className="field">
             <label htmlFor="new-password">{t('New password')}</label>
             <PasswordInput
+              disabled={!hydrated}
               id="new-password"
               autoComplete="new-password"
               required
@@ -86,6 +87,7 @@ export function PasswordResetForm({
               {t('Confirm new password')}
             </label>
             <PasswordInput
+              disabled={!hydrated}
               id="confirm-new-password"
               autoComplete="new-password"
               required

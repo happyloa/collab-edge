@@ -86,6 +86,15 @@ test('saved locale renders on the server and invalid cookies fall back to Englis
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW');
   await expect(page.getByRole('link', { name: '註冊帳號' })).toBeVisible();
+  await expect(page).toHaveTitle(
+    'CollabEdge：在 Cloudflare Workers 上運作的多人即時看板',
+  );
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    'content',
+    'CollabEdge：在 Cloudflare Workers 上運作的多人即時看板',
+  );
+  await page.goto('/login');
+  await expect(page).toHaveTitle('登入 · CollabEdge');
   await context.addCookies([
     {
       name: 'collabedge_locale',
@@ -96,5 +105,31 @@ test('saved locale renders on the server and invalid cookies fall back to Englis
   await page.goto('/login');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page).toHaveTitle('Sign in · CollabEdge');
   await context.close();
+});
+
+test('unknown addresses return a translated 404 page with a way back', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.addCookies([
+    { name: 'collabedge_locale', value: 'zh-TW', url: baseURL! },
+  ]);
+  for (const path of ['/board/abc', '/boards']) {
+    const response = await page.goto(path);
+    expect(response!.status(), path).toBe(404);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW');
+    await expect(
+      page.getByRole('heading', { name: '找不到頁面' }),
+    ).toBeVisible();
+    await expect(page).toHaveTitle('找不到頁面 · CollabEdge');
+  }
+  await setLanguage(page, 'en');
+  await expect(
+    page.getByRole('heading', { name: 'Page not found' }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Go to workspaces' }).click();
+  await expect(page).toHaveURL(/\/login\?next=%2Fworkspaces$/);
 });

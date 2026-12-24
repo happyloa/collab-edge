@@ -1,44 +1,27 @@
 'use client';
 
-import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { BrandMark } from './brand-mark';
-import { LanguageSelect, useI18n } from './i18n';
-import { ThemeToggle } from './theme';
+import { useI18n } from './i18n';
+import { PageShell } from './page-shell';
 
 export function AuthShell({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   return (
-    <div className="min-h-screen px-5 pb-12 sm:px-8">
-      <header className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 border-b border-border py-5">
-        <Link href="/" className="brand">
-          <BrandMark />
-        </Link>
-        <div className="flex items-center gap-3">
-          <LanguageSelect />
-          <ThemeToggle />
-        </div>
-      </header>
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="motion-reveal mx-auto w-full max-w-sm py-12 sm:py-20"
-      >
-        {children}
-        <p className="mt-10 border-t border-border pt-5 text-xs leading-relaxed text-muted">
-          {t(
-            'The private app requires authorized Cloudflare Access. The public playground needs no sign-in.',
-          )}{' '}
-          <a
-            href="https://happyloa.github.io/collab-edge/"
-            className="inline-flex items-center gap-1 text-primary underline underline-offset-4"
-          >
-            {t('Explore the public playground')}{' '}
-            <ArrowUpRight size={13} aria-hidden="true" />
-          </a>
-        </p>
-      </main>
-    </div>
+    <PageShell>
+      {children}
+      <p className="mt-10 border-t border-border pt-5 text-xs leading-relaxed text-muted">
+        {t(
+          'The private app requires authorized Cloudflare Access. The public playground needs no sign-in.',
+        )}{' '}
+        <a
+          href="https://happyloa.github.io/collab-edge/"
+          className="inline-flex items-center gap-1 text-primary underline underline-offset-4"
+        >
+          {t('Explore the public playground')}{' '}
+          <ArrowUpRight size={13} aria-hidden="true" />
+        </a>
+      </p>
+    </PageShell>
   );
 }

@@ -80,7 +80,7 @@ export function LanguageSelect() {
           />
           <span
             aria-hidden="true"
-            className="flex min-h-10 min-w-10 items-center justify-center rounded-sm px-2 text-xs font-semibold text-muted peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus peer-disabled:opacity-50"
+            className="flex min-h-10 min-w-10 items-center justify-center rounded-sm px-2 text-xs font-semibold text-muted peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus peer-disabled:opacity-50 forced-colors:peer-checked:bg-[Highlight] forced-colors:peer-checked:text-[HighlightText] forced-colors:peer-checked:forced-color-adjust-none forced-colors:peer-focus-visible:outline-[Highlight]"
           >
             {language.short}
           </span>

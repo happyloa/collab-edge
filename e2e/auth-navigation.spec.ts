@@ -41,6 +41,11 @@ test('login and registration inputs wait for client initialization', async ({
         }),
       ).toBeDisabled();
     }
+    await page.goto('/reset-password');
+    await expect(
+      page.getByLabel('New password', { exact: true }),
+    ).toBeDisabled();
+    await expect(page.getByLabel('Confirm new password')).toBeDisabled();
   } finally {
     await staticContext.close();
   }
@@ -136,6 +141,15 @@ test('session state keeps guests and signed-in users on the right pages', async 
   await expect(page).toHaveURL(/\/workspaces$/);
   await page.goto('/register');
   await expect(page).toHaveURL(/\/workspaces$/);
+  // The destination is only checked for shape here; the board decides access.
+  for (const path of ['/login', '/register']) {
+    await page.goto(
+      `${path}?next=${encodeURIComponent(`/boards/${DEMO.board}`)}`,
+    );
+    await expect(page).toHaveURL(new RegExp(`/boards/${DEMO.board}$`));
+    await page.goto(`${path}?next=https%3A%2F%2Fevil.example`);
+    await expect(page).toHaveURL(/\/workspaces$/);
+  }
   await page.goto('/reset-password');
   await expect(
     page.getByRole('heading', { name: 'Reset your password' }),
@@ -145,9 +159,12 @@ test('session state keeps guests and signed-in users on the right pages', async 
   ).toBeVisible();
 
   await page.goto('/');
-  await expect(
-    page.locator('header').getByRole('link', { name: 'Open workspace' }),
-  ).toBeVisible();
+  const openWorkspace = page
+    .locator('header')
+    .getByRole('link', { name: 'Open workspace' });
+  await expect(openWorkspace).toBeVisible();
+  // The arrow sits beside the text, not on a line of its own.
+  expect((await openWorkspace.boundingBox())!.height).toBeLessThan(30);
   await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Try as Alice' })).toHaveCount(
     0,

@@ -118,7 +118,7 @@ export function CollaborationStory() {
             disabled={!ready}
             aria-pressed={scenario === id}
             onClick={() => setScenario(id)}
-            className={`flex min-w-0 flex-col items-start gap-3 rounded-xl border p-3 text-left text-xs leading-relaxed transition-colors ${scenario === id ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted hover:bg-background'}`}
+            className={`flex min-w-0 flex-col items-start gap-3 rounded-xl border p-3 text-left text-xs leading-relaxed transition-colors forced-colors:aria-pressed:bg-[Highlight] forced-colors:aria-pressed:text-[HighlightText] forced-colors:aria-pressed:forced-color-adjust-none ${scenario === id ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted hover:bg-background'}`}
           >
             <span
               className="flex w-full items-center justify-between"

@@ -1,13 +1,18 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AuthForm } from '../../components/auth-form';
-import { pageUser, safeReturnTo } from '../../src/auth/page-session';
+import { pageTitle, pageUser, safeReturnTo } from '../../src/auth/page-session';
+
+export function generateMetadata(): Promise<Metadata> {
+  return pageTitle('Sign in');
+}
 
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string | string[] }>;
 }) {
-  if (await pageUser()) redirect('/workspaces');
   const { next } = await searchParams;
+  if (await pageUser()) redirect(safeReturnTo(next));
   return <AuthForm returnTo={safeReturnTo(next)} />;
 }

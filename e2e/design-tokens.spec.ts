@@ -80,3 +80,53 @@ test('semantic controls remain readable in both themes', async ({ page }) => {
     await expect(input).toHaveValue('typing@example.com');
   }
 });
+
+test('focus rings stay visible on the inverted evidence panel in both themes', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(
+    page.getByRole('button', { name: 'Toggle color theme' }),
+  ).toBeEnabled();
+  // Keyboard use makes the programmatic focus below match :focus-visible.
+  await page.keyboard.press('Tab');
+  const link = page.locator('.home-evidence-link').first();
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    await link.focus();
+    // Reduced motion still leaves near-zero transitions, so colors settle a few
+    // frames after the switch. Do not measure the previous theme.
+    await page.waitForFunction(() => {
+      const panel = document.querySelector('.home-evidence')!;
+      const link = panel.querySelector('.home-evidence-link')!;
+      const sample = document.createElement('span');
+      sample.style.transition = 'none';
+      sample.style.color = 'var(--color-background)';
+      sample.style.backgroundColor = 'var(--color-foreground)';
+      document.body.appendChild(sample);
+      const expected = getComputedStyle(sample);
+      const settled =
+        getComputedStyle(panel).backgroundColor === expected.backgroundColor &&
+        getComputedStyle(link).outlineColor === expected.color;
+      sample.remove();
+      return settled;
+    });
+    const colors = await link.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        outlineStyle: style.outlineStyle,
+        outline: style.outlineColor,
+        panel: getComputedStyle(element.closest('.home-evidence')!)
+          .backgroundColor,
+      };
+    });
+    expect(colors.outlineStyle).toBe('solid');
+    expect(
+      contrast(colors.outline, colors.panel),
+      theme,
+    ).toBeGreaterThanOrEqual(3);
+  }
+});

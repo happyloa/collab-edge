@@ -1,25 +1,39 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
-import { localeCookie, parseLocale } from '../src/i18n/messages';
+import { translate } from '../src/i18n/messages';
 import './globals.css';
 import { Providers } from '../components/ui/providers';
 import { SkipLink } from '../components/ui/skip-link';
+import { parseTheme, themeCookie } from '../components/ui/theme-cookie';
+import { pageLocale } from '../src/auth/page-session';
 
-export const metadata: Metadata = {
-  title: 'CollabEdge — realtime kanban on Cloudflare Workers',
-  description:
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await pageLocale();
+  const title = translate(
+    locale,
+    'CollabEdge — realtime kanban on Cloudflare Workers',
+  );
+  const description = translate(
+    locale,
     'A realtime kanban board that keeps your draft when edits collide. Runs on Cloudflare Workers.',
-  icons: {
-    icon: [{ url: '/favicon.svg', type: 'image/svg+xml', sizes: 'any' }],
-  },
-};
+  );
+  return {
+    title: { default: title, template: '%s · CollabEdge' },
+    description,
+    openGraph: { type: 'website', siteName: 'CollabEdge', title, description },
+    icons: {
+      icon: [{ url: '/favicon.svg', type: 'image/svg+xml', sizes: 'any' }],
+    },
+  };
+}
 
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const locale = parseLocale((await cookies()).get(localeCookie)?.value);
+  const locale = await pageLocale();
+  const theme = parseTheme((await cookies()).get(themeCookie)?.value);
   return (
-    <html lang={locale}>
+    <html lang={locale} data-theme={theme}>
       <body>
         <Providers locale={locale}>
           <SkipLink />

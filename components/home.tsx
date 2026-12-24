@@ -127,11 +127,11 @@ export function Home({ signedIn }: { signedIn: boolean }) {
           <ThemeToggle />
           {signedIn ? (
             <Link
-              className="text-sm font-medium text-primary"
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary"
               href="/workspaces"
             >
               {t('Open workspace')}
-              <ArrowUpRight size={16} />
+              <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
           ) : (
             <Link className="text-sm font-medium text-primary" href="/login">

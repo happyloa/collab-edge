@@ -1,5 +1,6 @@
 'use client';
 import { useI18n } from './i18n';
+import { themeCookie } from './theme-cookie';
 import { Moon, Sun } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 
@@ -19,7 +20,9 @@ export function ThemeToggle() {
       onClick={() => {
         const root = document.documentElement;
         const dark = getComputedStyle(root).colorScheme === 'dark';
-        root.dataset.theme = dark ? 'light' : 'dark';
+        const theme = dark ? 'light' : 'dark';
+        root.dataset.theme = theme;
+        document.cookie = `${themeCookie}=${theme}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
       }}
     >
       <Sun size={18} className="theme-icon-light" />

@@ -285,6 +285,8 @@ h1 {
   color: var(--color-muted);
 }
 .home-evidence {
+  /* The panel is inverted, so the page's focus colour has too little contrast. */
+  --color-focus: currentColor;
   background: var(--color-foreground);
   color: var(--color-background);
 }
