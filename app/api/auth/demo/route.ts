@@ -17,7 +17,7 @@ export const POST = route(async (request) => {
       windowMs: 60000,
     }),
     429,
-    'Please wait before starting another demo session',
+    'Too many requests. Please wait a minute.',
   );
   assert(
     await env.AUTH_LIMITER.getByName('demo-global').consume({

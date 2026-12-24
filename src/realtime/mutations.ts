@@ -129,12 +129,21 @@ export function prepareMutation(
         assert(
           !state.cards.some((v) => v.columnId === column.id),
           409,
-          'Move or archive and retain cards before removing this column. Only empty columns can be removed.',
+          'This column still holds cards, including archived ones. Restore archived cards, then move every card to another column first.',
         );
       }
       break;
     case 'card.archive':
-      if (card && !card.archived) changed(card.updatedRevision);
+      // Moves renumber sibling cards, so position alone must not block this.
+      if (card && !card.archived)
+        changed(
+          Math.max(
+            card.titleRevision,
+            card.descriptionRevision,
+            card.assigneeRevision,
+            card.dueDateRevision,
+          ),
+        );
       break;
     case 'card.move':
       assert(

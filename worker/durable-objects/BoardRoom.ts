@@ -27,7 +27,13 @@ import {
 } from '../../src/realtime/protocol';
 import { prepareMutation, ConflictError } from '../../src/realtime/mutations';
 import { commitStatements } from '../../src/realtime/commit';
-import { AppError, assert } from '../../src/lib/errors';
+import {
+  AppError,
+  assert,
+  isGuardFailure,
+  isUsageLimit,
+  USAGE_LIMIT_MESSAGE,
+} from '../../src/lib/errors';
 import { LIMITS } from '../../src/lib/limits';
 import {
   EVENT_RETENTION,
@@ -56,6 +62,8 @@ const socketState = z.object({
     status: z.enum(['active', 'idle']),
     selectedCardId: z.uuid().optional(),
   }),
+  // The role this browser was last told; absent on sockets opened before it.
+  role: z.enum(['OWNER', 'EDITOR', 'VIEWER']).optional(),
   window: z.number(),
   messages: z.number(),
 });
@@ -111,6 +119,7 @@ export class BoardRoom extends DurableObject<Env> {
             displayName: user.name,
             status: 'active',
           },
+          role,
           window: Date.now(),
           messages: 0,
         });
@@ -187,147 +196,161 @@ export class BoardRoom extends DurableObject<Env> {
     metadata: unknown,
     bytes: ArrayBuffer,
   ) {
-    return this.serial(async () => {
-      assert(
-        this.env.ATTACHMENTS_ENABLED === 'true',
-        403,
-        'Attachments are disabled in this cost-limited environment',
-      );
-      const data = uploadMetadata.parse(metadata);
-      assert(bytes.byteLength === data.size, 400, 'Invalid file size');
-      validateBytes(bytes, data.mime);
-      await boardAccess(userId, boardId, true);
-      const state = await loadSnapshot(this.env.DB, boardId);
-      assert(!state.board.archived, 410, 'This board is archived');
-      assert(
-        state.cards.some((c) => c.id === cardId && !c.archived),
-        404,
-        'Card not found',
-      );
-      assert(
-        state.attachments.filter((a) => a.cardId === cardId).length +
-          (state.attachmentReferences?.filter((a) => a.cardId === cardId)
-            .length ?? 0) <
-          LIMITS.attachmentsPerCard,
-        429,
-        'Attachment limit reached',
-      );
-      assert(
-        state.board.revision < LIMITS.eventsPerBoard,
-        429,
-        'Board quota reached',
-      );
-      assert(
-        await this.env.AUTH_LIMITER.getByName('r2-operations').consume({
-          limit: 1000,
-          windowMs: 86400000,
-        }),
-        429,
-        'Daily attachment operation limit reached',
-      );
-      // Lifetime byte reservations are never refunded, even after crashes or failed
-      // uploads. This conservative bound cannot be bypassed with retry races.
-      await this.env.DB.batch([
-        this.env.DB.prepare(
-          "INSERT INTO quotas(key,used) VALUES('upload-bytes',?) ON CONFLICT(key) DO UPDATE SET used=used+excluded.used",
-        ).bind(data.size),
-        this.env.DB.prepare(
-          "INSERT INTO mutation_guard(value) SELECT CASE WHEN used<=? THEN 1 ELSE 0 END FROM quotas WHERE key='upload-bytes'",
-        ).bind(LIMITS.totalAttachmentBytes),
-        this.env.DB.prepare('DELETE FROM mutation_guard'),
-      ]);
-      const id = crypto.randomUUID();
-      const objectKey = `${boardId}/${id}`;
-      const createdAt = new Date().toISOString();
-      await this.env.ATTACHMENTS.put(objectKey, bytes, {
-        httpMetadata: { contentType: data.mime },
-      });
-      const attachment = {
-        id,
-        cardId,
-        boardId,
-        ...data,
-        actorId: userId,
-        createdAt,
-      };
-      const event: BoardEvent = {
-        eventId: crypto.randomUUID(),
-        clientMutationId: id,
-        boardId,
-        actorId: userId,
-        revision: state.board.revision + 1,
-        type: 'attachment.create',
-        payload: { attachments: [attachment] },
-        createdAt,
-      };
-      try {
-        await this.commitAttachment(event, [
-          this.env.DB.prepare(
-            'INSERT INTO attachments(id,card_id,board_id,object_key,filename,mime,size,actor_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
-          ).bind(
-            id,
-            cardId,
-            boardId,
-            objectKey,
-            data.filename,
-            data.mime,
-            data.size,
-            userId,
-            createdAt,
-          ),
-        ]);
-      } catch (error) {
-        await this.env.ATTACHMENTS.delete(objectKey);
-        throw error;
-      }
-      await this.broadcastEvent(event);
-      return { id };
-    });
+    return this.serial(() =>
+      historyResult(async () => {
+        assert(
+          this.env.ATTACHMENTS_ENABLED === 'true',
+          403,
+          'Attachments are disabled in this cost-limited environment',
+        );
+        const data = uploadMetadata.parse(metadata);
+        assert(bytes.byteLength === data.size, 400, 'Invalid file size');
+        validateBytes(bytes, data.mime);
+        await boardAccess(userId, boardId, true);
+        const state = await loadSnapshot(this.env.DB, boardId);
+        assert(!state.board.archived, 410, 'This board is archived');
+        assert(
+          state.cards.some((c) => c.id === cardId && !c.archived),
+          404,
+          'Card not found',
+        );
+        assert(
+          state.attachments.filter((a) => a.cardId === cardId).length +
+            (state.attachmentReferences?.filter((a) => a.cardId === cardId)
+              .length ?? 0) <
+            LIMITS.attachmentsPerCard,
+          429,
+          'Attachment limit reached',
+          'USAGE_LIMIT',
+        );
+        assert(
+          state.board.revision < LIMITS.eventsPerBoard,
+          429,
+          'Board quota reached',
+          'USAGE_LIMIT',
+        );
+        assert(
+          await this.env.AUTH_LIMITER.getByName('r2-operations').consume({
+            limit: 1000,
+            windowMs: 86400000,
+          }),
+          429,
+          'Daily attachment operation limit reached',
+          'USAGE_LIMIT',
+        );
+        // Lifetime byte reservations are never refunded, even after crashes or failed
+        // uploads. This conservative bound cannot be bypassed with retry races.
+        try {
+          await this.env.DB.batch([
+            this.env.DB.prepare(
+              "INSERT INTO quotas(key,used) VALUES('upload-bytes',?) ON CONFLICT(key) DO UPDATE SET used=used+excluded.used",
+            ).bind(data.size),
+            this.env.DB.prepare(
+              "INSERT INTO mutation_guard(value) SELECT CASE WHEN used<=? THEN 1 ELSE 0 END FROM quotas WHERE key='upload-bytes'",
+            ).bind(LIMITS.totalAttachmentBytes),
+            this.env.DB.prepare('DELETE FROM mutation_guard'),
+          ]);
+        } catch (error) {
+          if (isGuardFailure(error))
+            throw new AppError(429, 'Upload budget reached', 'USAGE_LIMIT');
+          throw error;
+        }
+        const id = crypto.randomUUID();
+        const objectKey = `${boardId}/${id}`;
+        const createdAt = new Date().toISOString();
+        await this.env.ATTACHMENTS.put(objectKey, bytes, {
+          httpMetadata: { contentType: data.mime },
+        });
+        const attachment = {
+          id,
+          cardId,
+          boardId,
+          ...data,
+          actorId: userId,
+          createdAt,
+        };
+        const event: BoardEvent = {
+          eventId: crypto.randomUUID(),
+          clientMutationId: id,
+          boardId,
+          actorId: userId,
+          revision: state.board.revision + 1,
+          type: 'attachment.create',
+          payload: { attachments: [attachment] },
+          createdAt,
+        };
+        try {
+          await this.commitAttachment(event, [
+            this.env.DB.prepare(
+              'INSERT INTO attachments(id,card_id,board_id,object_key,filename,mime,size,actor_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+            ).bind(
+              id,
+              cardId,
+              boardId,
+              objectKey,
+              data.filename,
+              data.mime,
+              data.size,
+              userId,
+              createdAt,
+            ),
+          ]);
+        } catch (error) {
+          await this.env.ATTACHMENTS.delete(objectKey);
+          throw error;
+        }
+        await this.broadcastEvent(event);
+        return { id };
+      }),
+    );
   }
   async removeAttachment(
     boardId: string,
     userId: string,
     attachmentId: string,
   ) {
-    return this.serial(async () => {
-      assert(
-        this.env.ATTACHMENTS_ENABLED === 'true',
-        403,
-        'Attachments are disabled in this cost-limited environment',
-      );
-      await boardAccess(userId, boardId, true);
-      const state = await loadSnapshot(this.env.DB, boardId);
-      const attachment = await this.env.DB.prepare(
-        'SELECT object_key FROM attachments WHERE id=? AND board_id=?',
-      )
-        .bind(attachmentId, boardId)
-        .first<{ object_key: string }>();
-      if (!attachment) return { ok: true };
-      assert(!state.board.archived, 410, 'This board is archived');
-      assert(
-        state.board.revision < LIMITS.eventsPerBoard,
-        429,
-        'Board quota reached',
-      );
-      const event: BoardEvent = {
-        eventId: crypto.randomUUID(),
-        clientMutationId: crypto.randomUUID(),
-        boardId,
-        actorId: userId,
-        revision: state.board.revision + 1,
-        type: 'attachment.remove',
-        payload: { removedAttachments: [attachmentId] },
-        createdAt: new Date().toISOString(),
-      };
-      await this.commitAttachment(event, [
-        this.env.DB.prepare('DELETE FROM attachments WHERE id=?').bind(
-          attachmentId,
-        ),
-      ]);
-      await this.env.ATTACHMENTS.delete(attachment.object_key);
-      await this.broadcastEvent(event);
-      return { ok: true };
-    });
+    return this.serial(() =>
+      historyResult(async () => {
+        assert(
+          this.env.ATTACHMENTS_ENABLED === 'true',
+          403,
+          'Attachments are disabled in this cost-limited environment',
+        );
+        await boardAccess(userId, boardId, true);
+        const state = await loadSnapshot(this.env.DB, boardId);
+        const attachment = await this.env.DB.prepare(
+          'SELECT object_key FROM attachments WHERE id=? AND board_id=?',
+        )
+          .bind(attachmentId, boardId)
+          .first<{ object_key: string }>();
+        if (!attachment) return { ok: true };
+        assert(!state.board.archived, 410, 'This board is archived');
+        assert(
+          state.board.revision < LIMITS.eventsPerBoard,
+          429,
+          'Board quota reached',
+          'USAGE_LIMIT',
+        );
+        const event: BoardEvent = {
+          eventId: crypto.randomUUID(),
+          clientMutationId: crypto.randomUUID(),
+          boardId,
+          actorId: userId,
+          revision: state.board.revision + 1,
+          type: 'attachment.remove',
+          payload: { removedAttachments: [attachmentId] },
+          createdAt: new Date().toISOString(),
+        };
+        await this.commitAttachment(event, [
+          this.env.DB.prepare('DELETE FROM attachments WHERE id=?').bind(
+            attachmentId,
+          ),
+        ]);
+        await this.env.ATTACHMENTS.delete(attachment.object_key);
+        await this.broadcastEvent(event);
+        return { ok: true };
+      }),
+    );
   }
   private async commitAttachment(
     event: BoardEvent,
@@ -395,11 +418,12 @@ export class BoardRoom extends DurableObject<Env> {
         });
         const user = await currentUser(request);
         assert(user, 401, 'Session expired');
-        const { role } = await boardAccess(
-          user.id,
-          state.boardId,
-          message.type === 'mutate',
-        );
+        const { role } = await boardAccess(user.id, state.boardId);
+        if (state.role !== role) {
+          state.role = role;
+          socket.serializeAttachment(state);
+          this.send(socket, { type: 'role', role });
+        }
         if (message.type === 'resync')
           await this.replay(socket, state.boardId, message.lastSeenRevision);
         if (message.type === 'ping') this.send(socket, { type: 'pong' });
@@ -415,6 +439,8 @@ export class BoardRoom extends DurableObject<Env> {
         }
         if (message.type === 'mutate') {
           mutationId = message.mutation.clientMutationId;
+          // 409, not 403: a viewer keeps read access, so the socket stays open.
+          assert(role !== 'VIEWER', 409, 'Viewers cannot make changes');
           try {
             const result = await this.mutate(
               state.boardId,
@@ -455,7 +481,9 @@ export class BoardRoom extends DurableObject<Env> {
           message:
             error instanceof AppError
               ? error.message
-              : 'Invalid message or unavailable service',
+              : isUsageLimit(error)
+                ? USAGE_LIMIT_MESSAGE
+                : 'Invalid message or unavailable service',
         });
         if (error instanceof AppError && [401, 403].includes(error.status))
           socket.close(1008, 'Access expired');
@@ -498,7 +526,7 @@ export class BoardRoom extends DurableObject<Env> {
     assert(
       state.board.revision < LIMITS.eventsPerBoard,
       429,
-      'Demo board mutation quota reached',
+      'Board quota reached',
     );
     const patch = prepareMutation(state, mutation, actorId, moderator);
     const assignment =

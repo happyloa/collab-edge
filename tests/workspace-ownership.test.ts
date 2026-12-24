@@ -472,3 +472,32 @@ it('checks board-creation membership again inside its D1 transaction', async () 
       .first(),
   ).toMatchObject({ total: 4 });
 });
+
+it.each(['remove', 'leave'])(
+  'drops a pending transfer when its recipient departs: %s',
+  async (departure) => {
+    const f = await fixture();
+    await f.patch(f.ownerId, {
+      action: 'transfer.request',
+      userId: f.recipientId,
+      password,
+    });
+    expect(await f.transferFor(f.ownerId)).not.toBeNull();
+    const departed =
+      departure === 'remove'
+        ? await f.patch(f.ownerId, { action: 'remove', userId: f.recipientId })
+        : await f.patch(f.recipientId, { action: 'leave' });
+    expect(departed.status).toBe(200);
+    expect(await f.transferFor(f.ownerId)).toBeNull();
+    const invited = await f.patch(f.ownerId, {
+      action: 'invite',
+      email: `${f.recipientId}@example.com`,
+      role: 'VIEWER',
+    });
+    expect(invited.status).toBe(200);
+    expect(
+      (await f.patch(f.recipientId, { action: 'transfer.accept', password }))
+        .status,
+    ).toBe(409);
+  },
+);

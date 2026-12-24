@@ -61,11 +61,28 @@ it('translates retry metadata and waits before enabling the manual retry', () =>
   );
   const button = screen.getByRole('button', { name: '重試' });
   expect(button).toBeDisabled();
-  expect(screen.getByRole('alert')).toHaveTextContent('請在 2 秒後重試。');
+  // The ticking text must stay out of the assertive region.
+  expect(screen.getByText('請在 2 秒後重試。')).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('操作過於頻繁');
+  expect(screen.getByRole('alert')).not.toHaveTextContent('秒後重試');
   fireEvent.click(button);
   expect(retry).not.toHaveBeenCalled();
   act(() => vi.advanceTimersByTime(2000));
   expect(button).toBeEnabled();
   fireEvent.click(button);
   expect(retry).toHaveBeenCalledTimes(1);
+});
+
+it('starts the countdown at the requested wait however long the notice was mounted', () => {
+  vi.useFakeTimers();
+  const { rerender } = render(<ApiErrorNotice error={null} />);
+  act(() => vi.advanceTimersByTime(300_000));
+  rerender(
+    <ApiErrorNotice
+      error={new ApiError('Too many requests.', 429, 'RATE_LIMITED', 30)}
+    />,
+  );
+  expect(screen.getByText('Try again in 30 second(s).')).toBeVisible();
+  act(() => vi.advanceTimersByTime(1000));
+  expect(screen.getByText('Try again in 29 second(s).')).toBeVisible();
 });

@@ -189,6 +189,10 @@ export const serverMessage = z.discriminatedUnion('type', [
     role: z.enum(['OWNER', 'EDITOR', 'VIEWER']),
     userId: id,
   }),
+  z.object({
+    type: z.literal('role'),
+    role: z.enum(['OWNER', 'EDITOR', 'VIEWER']),
+  }),
   z.object({ type: z.literal('snapshot'), snapshot: snapshotSchema }),
   z.object({ type: z.literal('event'), event: eventSchema }),
   z.object({ type: z.literal('ack'), clientMutationId: id, revision }),

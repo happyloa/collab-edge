@@ -1,8 +1,11 @@
 import { env } from 'cloudflare:workers';
 import { evictDurableObject } from 'cloudflare:test';
 import { POST as uploadRoute } from '../app/api/cards/[cardId]/attachments/route';
+import { DELETE as removeRoute } from '../app/api/attachments/[attachmentId]/route';
 import { it, expect, beforeEach } from 'vitest';
+import { POST as demoRoute } from '../app/api/auth/demo/route';
 import { createSession } from '../src/auth/session';
+import { digest } from '../src/auth/crypto';
 import {
   serverMessage,
   HEARTBEAT,
@@ -10,6 +13,7 @@ import {
   type Command,
 } from '../src/realtime/protocol';
 import { LIMITS } from '../src/lib/limits';
+import { USAGE_LIMIT_MESSAGE } from '../src/lib/errors';
 beforeEach(async () => {
   await env.DB.prepare('DELETE FROM quotas').run();
 });
@@ -322,6 +326,54 @@ it('rejects viewer mutations on the server', async () => {
     f.ws.close();
   }
 });
+it('keeps a demoted editor connected and tells the browser its new role', async () => {
+  const f = await fixture('EDITOR');
+  const rename = (title: string) =>
+    f.mutate({ type: 'board.rename', payload: { id: f.boardId, title } });
+  const setRole = (role: string) =>
+    env.DB.prepare(
+      'UPDATE workspace_members SET role=? WHERE workspace_id=? AND user_id=?',
+    )
+      .bind(role, f.workspaceId, f.userId)
+      .run();
+  try {
+    expect(await f.next('ready')).toMatchObject({ role: 'EDITOR' });
+    await setRole('VIEWER');
+    const refused = rename('Refused');
+    expect(await f.next('role')).toEqual({ type: 'role', role: 'VIEWER' });
+    expect(await f.next('error')).toEqual({
+      type: 'error',
+      clientMutationId: refused,
+      message: 'Viewers cannot make changes',
+    });
+    f.ws.send(JSON.stringify({ type: 'resync', lastSeenRevision: 0 }));
+    expect(await f.next('snapshot')).toMatchObject({
+      snapshot: { board: { name: 'Launch', revision: 0 } },
+    });
+    await setRole('EDITOR');
+    rename('Allowed again');
+    expect(await f.next('role')).toEqual({ type: 'role', role: 'EDITOR' });
+    expect(await f.next('ack')).toMatchObject({ revision: 1 });
+    // Losing membership altogether still ends the connection.
+    const closed = new Promise<number>((resolve) =>
+      f.ws.addEventListener('close', (event) => resolve(event.code), {
+        once: true,
+      }),
+    );
+    await env.DB.prepare(
+      'DELETE FROM workspace_members WHERE workspace_id=? AND user_id=?',
+    )
+      .bind(f.workspaceId, f.userId)
+      .run();
+    rename('Outsider');
+    expect(await f.next('error')).toMatchObject({
+      message: 'Workspace access denied',
+    });
+    expect(await closed).toBe(1008);
+  } finally {
+    f.ws.close();
+  }
+});
 it('revokes event and presence recipients after workspace access is removed', async () => {
   const f = await fixture();
   const otherId = crypto.randomUUID();
@@ -456,7 +508,9 @@ it('rolls back entity, revision and event if persistence fails', async () => {
         title: 'Rolled back',
       },
     });
-    await f.next('error');
+    expect(await f.next('error')).toMatchObject({
+      message: USAGE_LIMIT_MESSAGE,
+    });
     const snapshot = await f.stub.snapshot(f.boardId, f.userId);
     expect(snapshot.cards).toHaveLength(0);
     expect(snapshot.board.revision).toBe(0);
@@ -475,6 +529,29 @@ it('enforces a persistent limiter rather than per-isolate counters', async () =>
   expect(await limiter.consume({ limit: 2, windowMs: 60000 })).toBe(true);
   expect(await limiter.consume({ limit: 2, windowMs: 60000 })).toBe(true);
   expect(await limiter.consume({ limit: 2, windowMs: 60000 })).toBe(false);
+});
+it('tells a throttled demo visitor when to try again', async () => {
+  const ip = crypto.randomUUID();
+  const limiter = env.AUTH_LIMITER.getByName(`demo:${await digest(ip)}`);
+  for (let attempt = 0; attempt < 10; attempt++)
+    await limiter.consume({ limit: 10, windowMs: 60000 });
+  const response = await demoRoute(
+    new Request('https://test.dev/api/auth/demo', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://test.dev',
+        'Content-Type': 'application/json',
+        'CF-Connecting-IP': ip,
+      },
+      body: JSON.stringify({ person: 'Alice' }),
+    }),
+  );
+  expect(response.status).toBe(429);
+  expect(response.headers.get('retry-after')).toBe('60');
+  expect(await response.json()).toEqual({
+    error: 'Too many requests. Please wait a minute.',
+    code: 'RATE_LIMITED',
+  });
 });
 it('resumes hibernated sockets without losing ordering or deduplication', async () => {
   const f = await fixture();
@@ -507,13 +584,15 @@ it('keeps R2 private and enforces upload permissions before object creation', as
     });
     await f.next('ack');
     const bytes = new TextEncoder().encode('Private project notes').buffer;
-    const file = await f.stub.upload(
+    const uploaded = await f.stub.upload(
       f.boardId,
       f.userId,
       cardId,
       { filename: 'notes.txt', mime: 'text/plain', size: bytes.byteLength },
       bytes,
     );
+    if (!uploaded.ok) throw new Error(uploaded.message);
+    const file = uploaded.value;
     expect((await f.stub.snapshot(f.boardId, f.userId)).attachments[0].id).toBe(
       file.id,
     );
@@ -543,6 +622,75 @@ it('keeps R2 private and enforces upload permissions before object creation', as
     expect(
       (await f.stub.snapshot(f.boardId, f.userId)).attachments,
     ).toHaveLength(1);
+  } finally {
+    f.ws.close();
+  }
+});
+
+it('reports why the room refused an attachment instead of a generic failure', async () => {
+  const f = await fixture();
+  const cardId = crypto.randomUUID();
+  const cookie = (
+    await createSession(f.userId, new Request('https://test.dev'))
+  ).split(';')[0];
+  const upload = (contentType: string) => {
+    const bytes = new TextEncoder().encode('Plain text, not an image');
+    return uploadRoute(
+      new Request(`https://test.dev/api/cards/${cardId}/attachments`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://test.dev',
+          Cookie: cookie,
+          'Content-Type': contentType,
+          'Content-Length': String(bytes.byteLength),
+          'X-Filename': 'file',
+        },
+        body: bytes,
+      }),
+    );
+  };
+  const setQuota = (used: number) =>
+    env.DB.prepare(
+      "INSERT INTO quotas(key,used) VALUES('upload-bytes',?) ON CONFLICT(key) DO UPDATE SET used=excluded.used",
+    )
+      .bind(used)
+      .run();
+  try {
+    f.mutate({
+      type: 'card.create',
+      payload: { id: cardId, columnId: f.columnId, title: 'File card' },
+    });
+    await f.next('ack');
+    const mismatch = await upload('image/png');
+    expect(mismatch.status).toBe(400);
+    expect(await mismatch.json()).toEqual({
+      error: 'File contents do not match the declared type',
+      code: 'INVALID_REQUEST',
+    });
+    await setQuota(LIMITS.totalAttachmentBytes);
+    const exhausted = await upload('text/plain');
+    expect(exhausted.status).toBe(429);
+    expect(await exhausted.json()).toEqual({
+      error: 'Upload budget reached',
+      code: 'USAGE_LIMIT',
+    });
+    await setQuota(0);
+    const created = await upload('text/plain');
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    f.mutate({ type: 'board.archive', payload: { id: f.boardId } }, 2);
+    await f.next('ack');
+    const removed = await removeRoute(
+      new Request(`https://test.dev/api/attachments/${id}`, {
+        method: 'DELETE',
+        headers: { Origin: 'https://test.dev', Cookie: cookie },
+      }),
+    );
+    expect(removed.status).toBe(410);
+    expect(await removed.json()).toMatchObject({
+      error: 'This board is archived',
+    });
+    expect((await upload('text/plain')).status).toBe(410);
   } finally {
     f.ws.close();
   }

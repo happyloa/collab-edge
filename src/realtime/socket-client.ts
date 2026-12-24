@@ -246,6 +246,7 @@ export function useBoard(
           sendPresence();
           synchronize();
         }
+        if (message.type === 'role') setRole(message.role);
         if (message.type === 'snapshot') {
           authoritative.current = message.snapshot;
           setConfirmed(message.snapshot);
@@ -441,6 +442,9 @@ export function useBoard(
     if (accepted) onQueued?.(mutation.clientMutationId);
     return accepted;
   };
+  // A refused change also sets the shared error; it must not outlive the change.
+  const clearErrorOf = (item?: Pending) =>
+    setError((current) => (current === item?.error ? '' : current));
   let state = confirmed;
   for (const item of pending)
     if (item.state === 'pending') {
@@ -465,6 +469,11 @@ export function useBoard(
       if (!draftLease) return;
       try {
         await persist(() => removeDraft(draftLease, id));
+        clearErrorOf(
+          pendingRef.current.find(
+            (item) => item.mutation.clientMutationId === id,
+          ),
+        );
         updatePending((items) =>
           items.filter((item) => item.mutation.clientMutationId !== id),
         );
@@ -476,8 +485,10 @@ export function useBoard(
       // An uncertain recovered write retains its UUID and original revision.
       // First let the server deduplicate it or report a real field conflict.
       if (item.state === 'recovered') return submitMutation(item.mutation);
-      if (await mutate(item.mutation.command))
+      if (await mutate(item.mutation.command)) {
+        clearErrorOf(item);
         updatePending((items) => items.filter((v) => v !== item));
+      }
     },
   };
 }

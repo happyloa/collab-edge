@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { requireUser, boardAccess } from '../../../../../src/auth/session';
-import { route } from '../../../../../src/lib/http';
+import { route, unwrapResult } from '../../../../../src/lib/http';
 import { assert, AppError } from '../../../../../src/lib/errors';
 import { uploadMetadata } from '../../../../../src/validation/uploads';
 export const POST = route(async (request) => {
@@ -46,12 +46,14 @@ export const POST = route(async (request) => {
     offset += chunk.length;
   }
   return Response.json(
-    await env.BOARD_ROOMS.getByName(card.board_id).upload(
-      card.board_id,
-      user.id,
-      cardId,
-      meta,
-      bytes.buffer,
+    unwrapResult(
+      await env.BOARD_ROOMS.getByName(card.board_id).upload(
+        card.board_id,
+        user.id,
+        cardId,
+        meta,
+        bytes.buffer,
+      ),
     ),
     { status: 201 },
   );

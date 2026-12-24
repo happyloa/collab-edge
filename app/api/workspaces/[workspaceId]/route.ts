@@ -22,6 +22,18 @@ import {
 const workspaceId = (request: Request) =>
   z.uuid().parse(new URL(request.url).pathname.split('/').at(-1));
 const demoUsers = new Set([DEMO.owner, DEMO.Alice, DEMO.Bob]);
+// A pending transfer must not outlive the membership it was offered to, or a
+// later invitation would make it acceptable again.
+const removeMember = (binding: D1Database, id: string, userId: string) => [
+  binding
+    .prepare('DELETE FROM workspace_members WHERE workspace_id=? AND user_id=?')
+    .bind(id, userId),
+  binding
+    .prepare(
+      'DELETE FROM workspace_transfers WHERE workspace_id=? AND to_user_id=?',
+    )
+    .bind(id, userId),
+];
 export const GET = route(async (request) => {
   const user = await requireUser(request);
   const id = workspaceId(request);
@@ -176,9 +188,7 @@ export const patchFor = (workspaceEnv: Env = env) =>
       await guardedWorkspaceWrite(
         workspaceEnv.DB,
         leaveWriteGuard(workspaceEnv.DB, id, user.id),
-        workspaceEnv.DB.prepare(
-          'DELETE FROM workspace_members WHERE workspace_id=? AND user_id=?',
-        ).bind(id, user.id),
+        removeMember(workspaceEnv.DB, id, user.id),
       );
     }
     if (data.action === 'role' || data.action === 'remove') {
@@ -204,9 +214,7 @@ export const patchFor = (workspaceEnv: Env = env) =>
           ? workspaceEnv.DB.prepare(
               'UPDATE workspace_members SET role=? WHERE workspace_id=? AND user_id=?',
             ).bind(data.role, id, data.userId)
-          : workspaceEnv.DB.prepare(
-              'DELETE FROM workspace_members WHERE workspace_id=? AND user_id=?',
-            ).bind(id, data.userId),
+          : removeMember(workspaceEnv.DB, id, data.userId),
       );
     }
     return Response.json({ ok: true });

@@ -33,11 +33,11 @@ const errors: Record<string, string> = {
   'Another restore needs to finish or be cleaned up first.':
     '請先完成其他還原，或清除其暫存資料。',
   'Restore state or workspace ownership changed.':
-    '還原狀態或工作空間擁有者已變更，請重新確認後再試。',
+    '還原狀態或工作區擁有者已變更，請重新確認後再試。',
   'Backup contains duplicate IDs': '備份包含重複的資料 ID。',
   'Restore failed. Keep the backup and try again.':
     '還原失敗，請保留備份並再試一次。',
-  'Restore access denied': '只有目前的工作空間擁有者可以操作還原。',
+  'Restore access denied': '只有目前的工作區擁有者可以操作還原。',
   'Restore belongs to another account': '這次還原由另一個帳號建立。',
   'Restore is no longer accepting uploads': '這次還原已停止接受上傳。',
   'Restore upload expired': '這次還原已過期，請取消後重新開始。',
@@ -96,12 +96,13 @@ const errors: Record<string, string> = {
   'Session expired': '登入已過期，請重新登入。',
   'Workspace access denied': '你沒有此工作區的存取權限',
   'Workspace usage access denied': '只有目前的工作區擁有者能查看容量。',
-  'Viewers cannot edit': '檢視者無法編輯',
+  'Viewers cannot make changes': '檢視者無法編輯',
   'Only the owner can manage members': '只有擁有者可以管理成員',
   'This user must register first': '此使用者必須先註冊帳號',
   'Already a member': '此使用者已是成員',
   'Owners must retain workspace ownership': '擁有者目前無法離開自己的工作區',
   'The owner cannot be removed or demoted': '無法移除擁有者或降低其權限',
+  'Too many attempts. Try again later.': '嘗試次數過多，請稍後再試。',
   'Too many password confirmations. Try again later.':
     '密碼確認次數過多，請稍後再試。',
   'Incorrect password': '密碼不正確',
@@ -131,8 +132,21 @@ const errors: Record<string, string> = {
   'Destination no longer exists': '目標欄位已不存在',
   'This board is archived': '此看板已封存',
   'The shared demo board cannot be archived': '無法封存共用示範看板',
-  'Move or archive and retain cards before removing this column. Only empty columns can be removed.':
-    '只能移除空欄位，請先將其中的卡片移至其他欄位。封存卡片仍會保留。',
+  'This column still holds cards, including archived ones. Restore archived cards, then move every card to another column first.':
+    '此欄位仍有卡片（包含已封存的卡片）。請先還原已封存的卡片，再將所有卡片移至其他欄位。',
+  'Column limit reached': '此看板的欄位數已達上限',
+  'Board card limit reached': '此看板的卡片數已達上限（包含已封存的卡片）',
+  'Comment limit reached': '此卡片的留言數已達上限',
+  'Board quota reached': '此看板的變更次數已達上限',
+  'Daily demo session quota reached':
+    '示範帳號今天的登入次數已達上限，請明天再試。',
+  'Board connection limit reached':
+    '此看板的同時連線數已達上限，請關閉其他分頁或稍後再試。',
+  'Message rate limit reached': '操作過於頻繁，請稍候一分鐘。',
+  'Attachment limit reached': '此卡片的附件數已達上限',
+  'Upload budget reached': '附件上傳總量已達上限',
+  'Daily attachment operation limit reached':
+    '附件操作已達今日上限，請明天再試。',
   'Attachment not found': '找不到附件',
   'File unavailable': '目前無法取得檔案',
   'Attachments are disabled in this cost-limited environment':

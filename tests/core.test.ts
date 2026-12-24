@@ -345,6 +345,47 @@ describe('security and synchronization', () => {
     expect(applyEvent(state, { ...event, revision: 2 })).toBe(state);
   });
 });
+describe('card archive', () => {
+  const later = { ...state, board: { ...state.board, revision: 3 } };
+  const archive = (card: Partial<Snapshot['cards'][number]>) =>
+    prepareMutation(
+      { ...later, cards: [{ ...state.cards[0], updatedRevision: 3, ...card }] },
+      {
+        clientMutationId: crypto.randomUUID(),
+        baseRevision: 2,
+        command: { type: 'card.archive', payload: { id: cardId } },
+      },
+      actorId,
+    );
+  it('is not blocked by a move made after the card was opened', () => {
+    expect(archive({ position: 4 }).cards?.[0]).toMatchObject({
+      id: cardId,
+      archived: true,
+      updatedRevision: 4,
+    });
+  });
+  it.each([
+    'titleRevision',
+    'descriptionRevision',
+    'assigneeRevision',
+    'dueDateRevision',
+  ])('still conflicts with unseen content: %s', (field) => {
+    expect(() => archive({ [field]: 3 })).toThrow(ConflictError);
+  });
+});
+it('explains that archived cards keep a column from being removed', () => {
+  expect(() =>
+    prepareMutation(
+      { ...state, cards: [{ ...state.cards[0], archived: true }] },
+      {
+        clientMutationId: crypto.randomUUID(),
+        baseRevision: 2,
+        command: { type: 'column.remove', payload: { id: columnId } },
+      },
+      actorId,
+    ),
+  ).toThrow('This column still holds cards, including archived ones.');
+});
 describe('comment edits', () => {
   const commentId = crypto.randomUUID(),
     otherId = crypto.randomUUID();

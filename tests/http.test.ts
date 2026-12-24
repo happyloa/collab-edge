@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { route } from '../src/lib/http';
-import { AppError } from '../src/lib/errors';
+import { AppError, USAGE_LIMIT_MESSAGE } from '../src/lib/errors';
+import { translateError } from '../src/i18n/errors';
 
 it('applies security headers to successes, redirects and every error path', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -101,4 +102,20 @@ it('distinguishes auth rate limits from exhausted storage and keeps retry metada
     code: 'USAGE_LIMIT',
   });
   expect(knownLimit.headers.get('retry-after')).toBeNull();
+});
+
+it('translates throttles, role refusals and usage limits as different problems', () => {
+  const zh = (message: string) => translateError('zh-TW', message);
+  expect(zh('Too many attempts. Try again later.')).toBe(
+    '嘗試次數過多，請稍後再試。',
+  );
+  expect(zh('Viewers cannot make changes')).toBe('檢視者無法編輯');
+  expect(zh(USAGE_LIMIT_MESSAGE)).toBe(
+    '此示範環境已達使用上限，請稍後重試或聯絡擁有者。',
+  );
+  expect(
+    zh(
+      'This column still holds cards, including archived ones. Restore archived cards, then move every card to another column first.',
+    ),
+  ).toContain('已封存的卡片');
 });

@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { requireUser, boardAccess } from '../../../../src/auth/session';
-import { route } from '../../../../src/lib/http';
+import { route, unwrapResult } from '../../../../src/lib/http';
 import { assert } from '../../../../src/lib/errors';
 async function authorize(request: Request, write = false) {
   const user = await requireUser(request);
@@ -49,10 +49,12 @@ export const GET = route(async (request) => {
 export const DELETE = route(async (request) => {
   const { user, item } = await authorize(request, true);
   return Response.json(
-    await env.BOARD_ROOMS.getByName(item.board_id).removeAttachment(
-      item.board_id,
-      user.id,
-      item.id,
+    unwrapResult(
+      await env.BOARD_ROOMS.getByName(item.board_id).removeAttachment(
+        item.board_id,
+        user.id,
+        item.id,
+      ),
     ),
   );
 });

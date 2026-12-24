@@ -36,29 +36,39 @@ export function ApiErrorNotice({
   const needsSignIn =
     error instanceof ApiError &&
     ['UNAUTHENTICATED', 'ACCESS_REQUIRED'].includes(error.code);
+  // `now` is stale until the first tick when the notice was mounted without an
+  // error, so the wait can never exceed what the server asked for.
   const remaining =
-    retryAt === null ? 0 : Math.max(0, Math.ceil((retryAt - now) / 1000));
+    error instanceof ApiError && error.retryAt !== null
+      ? Math.min(
+          error.retryAfterSeconds ?? 0,
+          Math.max(0, Math.ceil((error.retryAt - now) / 1000)),
+        )
+      : 0;
   return (
-    <div role="alert" className={`notice error ${className}`}>
-      <p>{errorText(message)}</p>
+    <div className={`notice error ${className}`}>
+      <div role="alert">
+        <p>{errorText(message)}</p>
+        {needsSignIn && (
+          <p className="mt-2 text-sm">
+            {t(
+              'Sign in in another tab, then retry here. Your current inputs stay on this page.',
+            )}{' '}
+            <a
+              className="text-primary underline"
+              href="/login"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t('Sign in in another tab')}
+            </a>
+          </p>
+        )}
+      </div>
+      {/* Outside the alert: it changes every second and would be re-announced. */}
       {remaining > 0 && (
         <p className="mt-2 text-sm">
-          {t('Try again in {seconds} seconds.', { seconds: remaining })}
-        </p>
-      )}
-      {needsSignIn && (
-        <p className="mt-2 text-sm">
-          {t(
-            'Sign in in another tab, then retry here. Your current inputs stay on this page.',
-          )}{' '}
-          <a
-            className="text-primary underline"
-            href="/login"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {t('Sign in in another tab')}
-          </a>
+          {t('Try again in {seconds} second(s).', { seconds: remaining })}
         </p>
       )}
       {onRetry && (

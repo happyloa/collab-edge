@@ -11,6 +11,7 @@ export const zh = {
   'File uploads and downloads are disabled in this environment.':
     '此環境已停用檔案上傳與下載。',
   'Card movement': '卡片移動狀態',
+  sortable: '可排序',
   'Picked up {title}.': '已拿起「{title}」。',
   'Move cancelled. No destination selected.': '已取消移動，未選擇目的地。',
   'Destination: {column}, before {title}.':
@@ -35,6 +36,18 @@ export const zh = {
     '伺服器上的值已變更，送出前請先檢視。',
   'Main navigation': '主要導覽',
   'Skip to main content': '跳至主要內容',
+  'CollabEdge — realtime kanban on Cloudflare Workers':
+    'CollabEdge：在 Cloudflare Workers 上運作的多人即時看板',
+  'A realtime kanban board that keeps your draft when edits collide. Runs on Cloudflare Workers.':
+    '多人即時看板，編輯衝突時會保留你的草稿。在 Cloudflare Workers 上運作。',
+  'Your workspaces': '你的工作區',
+  'Page not found': '找不到頁面',
+  'The address may be mistyped, or the page may have moved.':
+    '網址可能有誤，或頁面已經移動。',
+  'Go to workspaces': '前往工作區',
+  'Something went wrong': '發生錯誤',
+  'This page could not be displayed. Try again in a moment.':
+    '無法顯示這個頁面，請稍後再試。',
   'Path of a change': '變更的流程',
   Command: '操作指令',
   'Validate and commit': '驗證並提交',
@@ -157,7 +170,7 @@ export const zh = {
     '已授權的瀏覽器依序接收事件；重連時補回變更，或載入版本一致的快照。',
   'A preview of the private app': '私人協作平台預覽',
   'The public playground runs in your browser. Explore cards and conflicts without an account.':
-    '公開展示在瀏覽器中運行，免登入即可體驗卡片操作與編輯衝突。',
+    '公開展示在瀏覽器中執行，免登入即可體驗卡片操作與編輯衝突。',
   'Imported copies share a 64 MiB lifetime payload budget across the site. Archiving a board does not reset it.':
     '全站匯入副本共用 64 MiB 的累計資料上限。封存看板不會重設這項用量。',
   'Capacity and limits': '容量與使用限制',
@@ -175,11 +188,11 @@ export const zh = {
   'Attachments are disabled in this environment.': '此環境未開放附件功能。',
   'Most comments on one card': '單張卡片最多留言數',
   'Accepted board changes': '已接受的看板修改',
-  '{archived} archived cards · {comments} comments total':
+  '{archived} archived card(s) · {comments} comment(s) total':
     '已封存 {archived} 張卡片・共 {comments} 則留言',
   'Try again': '重試',
   'Reconnect board': '重新連線看板',
-  'Try again in {seconds} seconds.': '請在 {seconds} 秒後重試。',
+  'Try again in {seconds} second(s).': '請在 {seconds} 秒後重試。',
   'Sign in in another tab': '在新分頁登入',
   'Sign in in another tab, then retry here. Your current inputs stay on this page.':
     '請在新分頁登入，再回到這裡重試。目前輸入的內容會留在此頁。',
@@ -306,6 +319,7 @@ export const zh = {
   EDITOR: '編輯者',
   VIEWER: '檢視者',
   Remove: '移除',
+  'Confirm remove {name}': '確認移除 {name}',
   'Invite a registered teammate': '加入已註冊的團隊成員',
   'name@team.com': 'name@team.com',
   Role: '權限',
@@ -329,6 +343,7 @@ export const zh = {
   'Decline transfer': '拒絕轉移',
   Rename: '重新命名',
   'Leave workspace': '離開工作區',
+  'Confirm leave workspace': '確認離開工作區',
   'Delete my account': '刪除我的帳號',
   'Your email, name, password and sessions will be removed. Shared cards, comments and files remain, while your author identity is anonymized. This cannot be undone.':
     '你的信箱、名稱、密碼與登入階段會被移除。已分享的卡片、留言與檔案會保留，作者身分會匿名化。此操作無法復原。',
@@ -446,6 +461,7 @@ export const zh = {
   'Review draft for {title}': '檢視 {title} 的草稿',
   'Untitled draft': '未命名草稿',
   'Draft status': '草稿狀態',
+  'Enter some text.': '請輸入文字內容。',
   'Unsent comment': '尚未送出的留言',
   'Saving draft on this device…': '正在此裝置保存草稿…',
   'Draft saved on this device.': '草稿已保存在此裝置。',
@@ -463,7 +479,7 @@ export const zh = {
     '無法儲存草稿，請保持此分頁開啟，或複製修改內容。',
   'Restore a board backup': '還原看板備份',
   'Creates a separate board in this workspace. Existing boards stay unchanged. Attachment files and previous activity are not included.':
-    '在此工作空間建立獨立的看板，原看板會保留。備份不包含附件檔案與過去的活動紀錄。',
+    '在此工作區建立獨立的看板，原看板會保留。備份不包含附件檔案與過去的活動紀錄。',
   'Checking pending restores…': '正在檢查待完成的還原…',
   'Uploaded {received} of {expected} records.':
     '已上傳 {received} / {expected} 筆資料。',
@@ -471,22 +487,23 @@ export const zh = {
   'Resume before {date} with the same file. The original assignee choices are retained.':
     '請在 {date} 前選取同一份檔案續傳，原先選擇的指派對象會保留。',
   'Open restored board': '開啟還原的看板',
+  'Restore another backup': '還原另一份備份',
   'Clean up temporary backup data': '清除暫存備份資料',
   'Cancel pending restore': '取消待完成的還原',
   'Board backup file': '看板備份檔案',
-  '{columns} columns · {cards} cards · {comments} comments · {files} file references':
+  '{columns} column(s) · {cards} card(s) · {comments} comment(s) · {files} file reference(s)':
     '{columns} 個欄位 · {cards} 張卡片 · {comments} 則留言 · {files} 筆檔案參照',
   'Checksum verified. This detects file changes, not the identity of its author.':
-    '檔案校驗通過，可用來檢查內容是否變動；作者身分未經驗證。',
+    '檔案檢查碼相符，可用來確認內容是否變動；作者身分未經驗證。',
   'Legacy backup: no checksum is available. Restore only files you trust.':
-    '這是舊版備份，沒有校驗碼。請只還原可信任的檔案。',
+    '這是舊版備份，沒有檢查碼。請只還原可信任的檔案。',
   'Imported comments show the author name from the file as unverified history. File references cannot be downloaded.':
     '匯入留言會顯示檔案中的作者名稱，並標示身分未經驗證。檔案參照無法下載。',
   'Assign imported tasks from {name}': '將 {name} 原本的任務指派給',
   'Select the original backup file to resume this restore.':
     '請選取原本的備份檔案，以繼續這次還原。',
   'I understand this creates a new board and uses the workspace capacity.':
-    '我了解這會建立新看板，並占用工作空間的容量。',
+    '我了解這會建立新看板，並占用工作區的容量。',
   'Resume restore': '繼續還原',
   'Restore as new board': '還原為新看板',
   'One restore at a time across the site. Temporary data is limited to 80 MiB and seven days. Usage limits can pause a large restore; keep your file and retry after the limit resets.':
