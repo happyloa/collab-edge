@@ -28,7 +28,13 @@ const safePosition = z
   .int()
   .min(Number.MIN_SAFE_INTEGER)
   .max(Number.MAX_SAFE_INTEGER);
-const title = z.string().min(1).max(160);
+// Boards refuse to load a blank title, so a restored one could never be opened.
+// The value itself stays untouched to keep existing checksums valid.
+const title = z
+  .string()
+  .min(1)
+  .max(160)
+  .refine((value) => value.trim().length > 0);
 const timestamp = z.iso.datetime({ offset: true });
 export const backupColumn = snapshotSchema.shape.columns.element
   .extend({

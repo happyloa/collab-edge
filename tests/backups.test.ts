@@ -228,6 +228,21 @@ it('validates versioned checksums, legacy exports, relationships and immutable t
       },
     }),
   ).rejects.toThrow('relationships');
+  // Boards reject blank titles on every read, so a restore must not add one.
+  for (const entity of ['columns', 'cards'] as const)
+    await expect(
+      parseBoardBackup({
+        ...legacy,
+        format: 'collabedge.board.v1',
+        snapshot: {
+          ...legacy.snapshot,
+          [entity]: legacy.snapshot[entity].map((item) => ({
+            ...item,
+            title: '   ',
+          })),
+        },
+      }),
+    ).rejects.toThrow();
   await expect(
     parseBoardBackup({ ...backup, password: 'Never accepted' }),
   ).rejects.toThrow();
@@ -372,6 +387,57 @@ it('restores into fresh local D1 atomically, normalizes ordering and retains met
     (await startRestore(env.DB, target.workspaceId, target.owner, input))
       .boardId,
   ).toBe(job.boardId);
+});
+
+it('restores each discussion and its file references in their original order', async () => {
+  const source = backupFixture(),
+    target = await destination();
+  // Random IDs, so reading them in ID order would shuffle the discussion.
+  const { boardId, id: cardId, assigneeId } = source.snapshot.cards[0];
+  source.snapshot.comments = Array.from({ length: 12 }, (_, index) => ({
+    id: crypto.randomUUID(),
+    boardId,
+    cardId,
+    actorId: assigneeId!,
+    body: `Reply ${index}`,
+    createdAt: new Date(Date.UTC(2026, 9, 5, 0, index)).toISOString(),
+  }));
+  source.snapshot.attachments = Array.from({ length: 8 }, (_, index) => ({
+    ...source.snapshot.attachments[0],
+    id: crypto.randomUUID(),
+    filename: `file-${index}.txt`,
+  }));
+  const transfer = await prepareRestore(
+    await createBoardBackup(source.snapshot, source.people),
+  );
+  const jobId = crypto.randomUUID();
+  const job = await startRestore(env.DB, target.workspaceId, target.owner, {
+    jobId,
+    root: transfer.root,
+    header: transfer.header,
+    proof: transfer.proof,
+    assignees: {},
+  });
+  for (const chunk of restoreChunks(transfer.items))
+    await stageRestore(env.DB, jobId, target.owner, chunk);
+  await completeRestore(env.DB, jobId, target.owner);
+  const restored = await loadSnapshot(env.DB, job.boardId);
+  const replies = source.snapshot.comments.map((comment) => comment.body);
+  const stored = await env.DB.prepare(
+    'SELECT body FROM card_comments WHERE board_id=? ORDER BY rowid',
+  )
+    .bind(job.boardId)
+    .all<{ body: string }>();
+  expect(stored.results.map((comment) => comment.body)).toEqual(replies);
+  expect(restored.attachmentReferences?.map((ref) => ref.filename)).toEqual(
+    source.snapshot.attachments.map((file) => file.filename),
+  );
+  // Boards restored before the order was kept have their rows out of order.
+  await env.DB.prepare('UPDATE card_comments SET rowid=-rowid WHERE board_id=?')
+    .bind(job.boardId)
+    .run();
+  const repaired = await loadSnapshot(env.DB, job.boardId);
+  expect(repaired.comments.map((comment) => comment.body)).toEqual(replies);
 });
 
 it('denies unauthorized operations, altered chunks and changed account/source retries', async () => {

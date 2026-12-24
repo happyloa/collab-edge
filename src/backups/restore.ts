@@ -445,6 +445,7 @@ export async function completeRestore(
         WHERE card.job_id=? AND card.kind='card'`,
         )
         .bind(job.target_board_id, job.assignees, jobId),
+      // Discussions are read in insertion order, so keep the backup's order.
       db
         .prepare(
           `INSERT INTO card_comments(id,card_id,board_id,actor_id,body,created_at,edited_at,imported_author_name)
@@ -454,7 +455,7 @@ export async function completeRestore(
         FROM board_restore_items comment JOIN board_restore_items card ON card.job_id=comment.job_id AND card.kind='card'
           AND card.source_id=json_extract(comment.payload,'$.cardId')
         LEFT JOIN json_each(?) person ON json_extract(person.value,'$.id')=json_extract(comment.payload,'$.actorId')
-        WHERE comment.job_id=? AND comment.kind='comment'`,
+        WHERE comment.job_id=? AND comment.kind='comment' ORDER BY comment.ordinal`,
         )
         .bind(
           job.target_board_id,
@@ -468,7 +469,8 @@ export async function completeRestore(
         SELECT ref.new_id,card.new_id,?,json_extract(ref.payload,'$.filename'),json_extract(ref.payload,'$.mime'),
           json_extract(ref.payload,'$.size'),?,json_extract(ref.payload,'$.createdAt')
         FROM board_restore_items ref JOIN board_restore_items card ON card.job_id=ref.job_id AND card.kind='card'
-          AND card.source_id=json_extract(ref.payload,'$.cardId') WHERE ref.job_id=? AND ref.kind='attachment'`,
+          AND card.source_id=json_extract(ref.payload,'$.cardId') WHERE ref.job_id=? AND ref.kind='attachment'
+        ORDER BY ref.ordinal`,
         )
         .bind(job.target_board_id, actorId, jobId),
       db

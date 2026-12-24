@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AppError, assert } from './errors';
+import { AppError, assert, isUsageLimit, USAGE_LIMIT_MESSAGE } from './errors';
 import { LIMITS } from './limits';
 export async function body<T>(
   request: Request,
@@ -36,6 +36,19 @@ export async function body<T>(
     throw new AppError(400, 'Invalid request payload');
   }
 }
+/**
+ * Error classes do not survive Durable Object RPC, so rooms return refusals as
+ * data and routes turn them back into the errors `route()` understands.
+ */
+export function unwrapResult<T>(
+  result:
+    | { ok: true; value: T }
+    | { ok: false; status: number; message: string; code: string },
+): T {
+  if (!result.ok)
+    throw new AppError(result.status, result.message, result.code);
+  return result.value;
+}
 export function route(fn: (request: Request) => Promise<Response>) {
   return async (request: Request) => {
     let response: Response;
@@ -49,15 +62,10 @@ export function route(fn: (request: Request) => Promise<Response>) {
       }
       response = await fn(request);
     } catch (error) {
-      if (
-        !(error instanceof AppError) &&
-        error instanceof Error &&
-        /(?:quota|budget|capacity|limit) reached/i.test(error.message)
-      ) {
+      if (isUsageLimit(error)) {
         response = Response.json(
           {
-            error:
-              'This demo has reached its usage limit. Please try again later or contact the owner.',
+            error: USAGE_LIMIT_MESSAGE,
             code: 'USAGE_LIMIT',
           },
           { status: 429 },

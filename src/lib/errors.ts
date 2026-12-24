@@ -30,6 +30,16 @@ export function assert(
 ): asserts condition {
   if (!condition) throw new AppError(status, message, code);
 }
+export const USAGE_LIMIT_MESSAGE =
+  'This demo has reached its usage limit. Please try again later or contact the owner.';
+/** True when a D1 trigger refused a write because a usage cap is exhausted. */
+export function isUsageLimit(error: unknown): boolean {
+  return (
+    !(error instanceof AppError) &&
+    error instanceof Error &&
+    /(?:quota|budget|capacity|limit) reached/i.test(error.message)
+  );
+}
 /**
  * True when D1 aborted a batch because a `mutation_guard` row was not 1: a
  * precondition checked inside the transaction no longer held at commit time.

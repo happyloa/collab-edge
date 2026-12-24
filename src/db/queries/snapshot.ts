@@ -51,7 +51,11 @@ export async function loadSnapshot(binding: D1Database, boardId: string) {
     board: boardRows[0],
     columns: columnRows,
     cards: cardRows,
-    comments: commentRows.map(commentFromRow),
+    // Boards restored before 2026-12-25 stored comments out of order. Sorting
+    // here keeps D1 reads unchanged; an ORDER BY would nearly double them.
+    comments: commentRows
+      .map(commentFromRow)
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
     attachments: attachmentRows,
     attachmentReferences: referenceRows,
   });

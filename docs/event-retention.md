@@ -28,7 +28,7 @@
 
 看板 JSON 備份包含目前資料，不含舊事件內容或操作 UUID；它不能恢復活動時間線。清理前若需要保留舊活動，現有 JSON 匯出不適用，請先停止清理並規劃另外的事件匯出。
 
-[workerd 演練](../tests/retention.test.ts)先清理一批事件，再匯出與檢查校驗碼，分批還原到新看板。每批上傳後驅逐 BoardRoom、重送相同資料，完成後重試收據並清除暫存；驗證只建立一份副本，中文描述、指派、日期與留言保留，來源看板沒有改動。這是本機看板還原驗證，並非整個 D1、帳號或 Cloudflare 設定的災難復原演練。
+[workerd 演練](../tests/retention.test.ts)先清理一批事件，再匯出與核對檢查碼，分批還原到新看板。每批上傳後驅逐 BoardRoom、重送相同資料，完成後重試收據並清除暫存；驗證只建立一份副本，中文描述、指派、日期與留言保留，來源看板沒有改動。這是本機看板還原驗證，並非整個 D1、帳號或 Cloudflare 設定的災難復原演練。
 
 程式入口：[保留規則與交易](../src/boards/retention.ts)、[HTTP API](../app/api/boards/[boardId]/retention/route.ts)、[操作介面](../components/board/history-maintenance.tsx)。新增 migration 為 `0006_lean_harrier.sql`；舊有已套用 migrations 不改寫。沒有新增 binding、付費服務、cron 或正式 R2 操作。
 
