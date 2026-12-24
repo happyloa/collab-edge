@@ -22,7 +22,7 @@ References: [Workers Access and WebSocket limitations](https://developers.cloudf
 
 Native Workers Builds is connected to `happyloa/collab-edge`, with production trigger `d5048a22-ca1a-4390-842a-01904be97a9a`. Pushes to `main` initiate builds automatically; no preview trigger was created. GitHub CI runs separately. The following settings are configured in Cloudflare.
 
-Pure changes to `docs/**`, `README.md`, `README.en.md` and `AGENTS.md` do not trigger a Cloudflare build, saving free build minutes. On 2026-11-17 a push that changed only `tests/` did not start one either, so when a release is waiting on a test fix, start the build from the dashboard. Every other `main` push runs the native verification, applies remote migrations and deploys. This does not wait for GitHub CI or the browser suite, so run `pnpm test:e2e` before pushing to `main`. Node 24.12.0 and pnpm 12.5.1 are configured as build variables.
+Pure changes to `docs/**`, `README.md`, `README.en.md` and `AGENTS.md` do not trigger a Cloudflare build, saving free build minutes. On 2026-11-17 a push that changed only `tests/` did not start one either, so when a release is waiting on a test fix, start the build from the dashboard. Every other `main` push runs the native verification, applies remote migrations and deploys. This does not wait for GitHub CI or the browser suite, so run `pnpm test:e2e` before pushing to `main`. Node 24.12.0 and pnpm 12.5.1 are configured as build variables; the build commands run through `corepack pnpm`, so the version in `package.json` is the one that installs, verifies and deploys.
 
 In Workers & Pages → `collab-edge` → Settings → Builds → Connect, authorize the Cloudflare GitHub App only for `happyloa/collab-edge` and configure:
 

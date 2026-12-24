@@ -17,7 +17,7 @@
 
 ## 本機開發
 
-需要 Node.js 24 與 pnpm 12.5.1（Node.js 25 以上沒有 Corepack，請直接安裝 pnpm 並把 `corepack pnpm` 換成 `pnpm`）。
+需要 Node.js 24 與 pnpm 12.30.1（Node.js 25 以上沒有 Corepack，請直接安裝 pnpm 並把 `corepack pnpm` 換成 `pnpm`）。
 
 ```sh
 corepack pnpm install --frozen-lockfile
