@@ -7,6 +7,15 @@ import type { CardDraft } from '../../src/drafts/store';
 type Comment = Snapshot['comments'][number];
 export type CommentEdit = NonNullable<CardDraft['commentEdit']>;
 
+/** `required` accepts spaces, but the server trims a comment before checking it. */
+export function reportBlank(field: HTMLTextAreaElement, message: string) {
+  field.setCustomValidity(message);
+  field.addEventListener('input', () => field.setCustomValidity(''), {
+    once: true,
+  });
+  field.reportValidity();
+}
+
 /**
  * A card's comments. Authors can edit and delete their own; a workspace owner
  * can delete anyone's. The open edit lives in the card dialog so it is saved
@@ -75,7 +84,7 @@ export function CommentList({
           <li key={comment.id} className="py-3 text-sm first:pt-0">
             <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted">
               {authorName(comment) && (
-                <span className="text-sm font-semibold text-foreground">
+                <span className="text-sm font-semibold wrap-anywhere text-foreground">
                   {authorName(comment)}
                 </span>
               )}
@@ -91,7 +100,11 @@ export function CommentList({
                 onSubmit={async (event) => {
                   event.preventDefault();
                   const body = edit.body.trim();
-                  if (!body) return;
+                  if (!body) {
+                    if (editor.current)
+                      reportBlank(editor.current, t('Enter some text.'));
+                    return;
+                  }
                   if (
                     body === comment.body ||
                     (await submit(
@@ -137,10 +150,12 @@ export function CommentList({
                 </div>
               </form>
             ) : (
-              <p className="whitespace-pre-wrap">{comment.body}</p>
+              <p className="wrap-anywhere whitespace-pre-wrap">
+                {comment.body}
+              </p>
             )}
             {comment.importedAuthorName && (
-              <p className="mt-2 text-xs text-muted">
+              <p className="mt-2 text-xs wrap-anywhere text-muted">
                 {t('Imported author: {name} (unverified)', {
                   name: comment.importedAuthorName,
                 })}

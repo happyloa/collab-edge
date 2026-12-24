@@ -102,3 +102,64 @@ it('fetches only when opened and keeps deduplicated history during next-page fai
   await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(4));
   expect(fetch).toHaveBeenCalledTimes(3);
 });
+
+it('refetches history when live events have moved past it and dates each row', async () => {
+  const range = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, index) => event(to - index));
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ events: range(1, 3), nextBefore: null }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ events: range(1, 39), nextBefore: null }),
+    );
+  vi.stubGlobal('fetch', fetch);
+  const content = (liveEvents: BoardEvent[]) => (
+    <Providers>
+      <ActivityPanel
+        boardId={boardId}
+        open
+        liveEvents={liveEvents}
+        isOwner={false}
+        canOperate={true}
+      />
+    </Providers>
+  );
+  const { rerender } = render(content([]));
+  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(3));
+  expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(
+    new Date('2026-10-06T00:00:00Z').toLocaleString('en'),
+  );
+  // The next event in sequence leaves no gap.
+  rerender(content([event(4)]));
+  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(4));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  rerender(content(range(10, 39)));
+  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(39));
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('does not keep refetching a history that still misses the live events', async () => {
+  const fetch = vi
+    .fn()
+    .mockImplementation(async () =>
+      Response.json({ events: [event(1)], nextBefore: null }),
+    );
+  vi.stubGlobal('fetch', fetch);
+  const liveEvents = [event(9)];
+  render(
+    <Providers>
+      <ActivityPanel
+        boardId={boardId}
+        open
+        liveEvents={liveEvents}
+        isOwner={false}
+        canOperate={true}
+      />
+    </Providers>,
+  );
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

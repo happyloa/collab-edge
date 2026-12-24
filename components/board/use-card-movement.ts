@@ -1,11 +1,35 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../ui/i18n';
+import { byPosition } from '../../src/realtime/board-reducer';
 import type { useBoard } from '../../src/realtime/socket-client';
 import type { Command, Snapshot } from '../../src/realtime/protocol';
 
 type Move = Extract<Command, { type: 'card.move' }>;
 type Notice = { key: string; cardId: string; columnId: string };
+
+/** Where a card dropped on a card or column goes, or null for neither. */
+export function dropAnchor(
+  state: Snapshot,
+  activeId: string | number | undefined,
+  overId: string | number | undefined,
+) {
+  const target = state.cards.find((card) => card.id === overId);
+  const columnId = state.columns.find(
+    (column) => column.id === (target?.columnId ?? overId),
+  )?.id;
+  if (!columnId) return null;
+  if (!target) return { columnId, beforeId: null };
+  const siblings = state.cards
+    .filter((card) => card.columnId === columnId && !card.archived)
+    .sort(byPosition);
+  const from = siblings.findIndex((card) => card.id === activeId);
+  const to = siblings.findIndex((card) => card.id === target.id);
+  // The sortable list shows a card dragged downward after its target, so the
+  // anchor is the card that follows the target.
+  const index = from >= 0 && from <= to ? to + 1 : to;
+  return { columnId, beforeId: siblings[index]?.id ?? null };
+}
 
 export function useCardMovement(
   live: Pick<ReturnType<typeof useBoard>, 'mutate' | 'pending' | 'activity'>,
@@ -89,12 +113,15 @@ export function useCardMovement(
       });
     return accepted;
   }
-  function destination(id: string | number | undefined) {
-    const card = state.cards.find((item) => item.id === id);
-    const column = state.columns.find(
-      (item) => item.id === (card?.columnId ?? id),
-    );
-    if (!column) return t('Move cancelled. No destination selected.');
+  function destination(
+    overId: string | number | undefined,
+    activeId?: string | number,
+  ) {
+    const anchor = dropAnchor(state, activeId, overId);
+    const column = state.columns.find((item) => item.id === anchor?.columnId);
+    if (!anchor || !column)
+      return t('Move cancelled. No destination selected.');
+    const card = state.cards.find((item) => item.id === anchor.beforeId);
     return card
       ? t('Destination: {column}, before {title}.', {
           column: column.title,

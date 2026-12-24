@@ -9,6 +9,8 @@ import {
 import { afterEach, expect, it, vi } from 'vitest';
 import { cardFieldStatus } from '../components/board/card-field-status';
 import { useCardMovement } from '../components/board/use-card-movement';
+import { BoardColumn } from '../components/board/board-column';
+import { LocaleProvider } from '../components/ui/i18n';
 import { CardDialog } from '../components/board/card-dialog';
 import type { Pending, useBoard } from '../src/realtime/socket-client';
 import type { BoardEvent, Command, Snapshot } from '../src/realtime/protocol';
@@ -185,7 +187,7 @@ it('keeps independent fields confirmed and distinguishes a local draft from a ch
     }),
   ).toBe('Saved on this device. Not yet submitted.');
 });
-function movement() {
+function movement(snapshot = state) {
   const live: Pick<
     ReturnType<typeof useBoard>,
     'mutate' | 'activity' | 'pending'
@@ -199,9 +201,12 @@ function movement() {
     activity: [],
     pending: [],
   };
-  const hook = renderHook(({ live }) => useCardMovement(live, 'alice', state), {
-    initialProps: { live },
-  });
+  const hook = renderHook(
+    ({ live }) => useCardMovement(live, 'alice', snapshot),
+    {
+      initialProps: { live },
+    },
+  );
   return { live, ...hook };
 }
 const event: BoardEvent = {
@@ -267,4 +272,60 @@ it('names the destination on rejected and server-failed moves without announcing
   rerender({ live });
   await act(async () => expect(await result.current.move(command)).toBe(false));
   expect(result.current.message).toContain('Could not submit');
+});
+it('announces the position a dragged card will take, not the card it is over', () => {
+  const cards = ['A', 'B', 'C'].map((id, position) => ({
+    ...card,
+    id,
+    title: id,
+    position,
+  }));
+  const { result } = movement({
+    ...state,
+    columns: [
+      ...state.columns,
+      { ...state.columns[0]!, id: 'review', title: 'Review', position: 1 },
+    ],
+    cards: [...cards, { ...card, id: 'D', title: 'D', columnId: 'review' }],
+  });
+  const { destination } = result.current;
+  expect(destination('B', 'A')).toBe('Destination: Backlog, before C.');
+  expect(destination('C', 'A')).toBe('Destination: end of Backlog.');
+  expect(destination('B', 'C')).toBe('Destination: Backlog, before B.');
+  expect(destination('A', 'A')).toBe('Destination: Backlog, before B.');
+  expect(destination('C', 'C')).toBe('Destination: end of Backlog.');
+  expect(destination('D', 'A')).toBe('Destination: Review, before D.');
+  expect(destination('review', 'A')).toBe('Destination: end of Review.');
+  expect(destination('missing', 'A')).toBe(
+    'Move cancelled. No destination selected.',
+  );
+});
+it('translates the drag handle role and rejects blank titles before submitting', () => {
+  render(
+    <LocaleProvider initialLocale="zh-TW">
+      <BoardColumn
+        column={state.columns[0]!}
+        index={0}
+        columns={state.columns}
+        cards={[card]}
+        readOnly={false}
+        filtered={false}
+        people={[]}
+        commentCounts={new Map()}
+        pending={[]}
+        mutate={vi.fn().mockResolvedValue(true)}
+        openCard={vi.fn()}
+      />
+    </LocaleProvider>,
+  );
+  expect(
+    screen
+      .getByRole('button', { name: '移動 Launch' })
+      .getAttribute('aria-roledescription'),
+  ).toBe('可排序');
+  const input = screen.getByPlaceholderText<HTMLInputElement>('新增卡片…');
+  fireEvent.change(input, { target: { value: '  ' } });
+  expect(input.checkValidity()).toBe(false);
+  fireEvent.change(input, { target: { value: ' Plan ' } });
+  expect(input.checkValidity()).toBe(true);
 });

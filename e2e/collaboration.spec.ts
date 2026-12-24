@@ -63,6 +63,7 @@ test('two people synchronize, resolve conflicts, reconnect, and share private fi
     await expect(alice.getByText(email('Bob'), { exact: true })).toBeVisible();
     await alice.getByRole('link', { name: /Website Launch/ }).click();
     await expect(alice).toHaveURL(/\/boards\//);
+    await expect(alice).toHaveTitle('Website Launch · CollabEdge');
     const boardUrl = alice.url();
     await bob.goto(boardUrl);
     for (const page of [alice, bob])
@@ -124,7 +125,7 @@ test('two people synchronize, resolve conflicts, reconnect, and share private fi
       'transform',
       'none',
     );
-    await dragHandle.focus();
+    await expect(dragHandle).toBeFocused();
     await dragHandle.press('Space');
     await expect(dragHandle).toHaveAttribute('aria-pressed', 'true');
     await waitForKeyboardDrag(alice);
@@ -351,6 +352,10 @@ test('two people synchronize, resolve conflicts, reconnect, and share private fi
       .fill('Launch shipped');
     await alice.getByRole('button', { name: 'Save board name' }).click();
     await expect(
+      alice.getByRole('button', { name: 'Board settings' }),
+    ).toBeFocused();
+    await expect(alice).toHaveTitle('Launch shipped · CollabEdge');
+    await expect(
       bob.getByRole('heading', { name: 'Launch shipped', exact: true }),
     ).toBeVisible();
     await alice.getByRole('button', { name: 'Board settings' }).click();
@@ -358,6 +363,9 @@ test('two people synchronize, resolve conflicts, reconnect, and share private fi
       .getByRole('button', { name: 'Archive board', exact: true })
       .click();
     await alice.getByRole('button', { name: 'Confirm archive board' }).click();
+    await expect(
+      alice.getByRole('heading', { name: 'Launch shipped', exact: true }),
+    ).toBeFocused();
     for (const page of [alice, bob]) {
       await expect(
         page.getByText('This board is archived.', { exact: false }),
@@ -392,5 +400,97 @@ test('two people synchronize, resolve conflicts, reconnect, and share private fi
         bob.video()!.saveAs('showcase/media/bob.webm'),
       ]);
     }
+  }
+});
+
+test('a teammate who joins later is named, and a rejected change leaves no board error', async ({
+  browser,
+}, testInfo) => {
+  const ownerContext = await isolatedContext(browser, testInfo);
+  const carolContext = await isolatedContext(browser, testInfo);
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const email = (name: string) => `${name.toLowerCase()}-${suffix}@example.com`;
+  try {
+    const owner = await ownerContext.newPage();
+    const carol = await carolContext.newPage();
+    for (const [page, name] of [
+      [owner, 'Olivia'],
+      [carol, 'Carol'],
+    ] as const) {
+      await page.goto('/register');
+      await page.getByLabel('Your name').fill(name);
+      await page.getByLabel('Email address').fill(email(name));
+      await page
+        .getByLabel('Password', { exact: true })
+        .fill('Portfolio-test-password-2026');
+      await page.getByRole('button', { name: 'Create account' }).click();
+      await expect(page).toHaveURL(/workspaces/);
+    }
+    await owner.getByLabel('New workspace', { exact: true }).fill('Late team');
+    await owner
+      .getByRole('button', { name: 'Create workspace', exact: true })
+      .click();
+    await owner.getByLabel('New board', { exact: true }).fill('Late joiners');
+    await owner
+      .getByRole('button', { name: 'Create board', exact: true })
+      .click();
+    const boardPath = await owner
+      .getByRole('link', { name: /Late joiners/ })
+      .getAttribute('href');
+    const board = await ownerContext.newPage();
+    await board.goto(boardPath!);
+    await expect(
+      board.getByRole('status', { name: 'Connection status' }),
+    ).toHaveText('Connected');
+    await board.getByLabel('New card in Backlog').fill('Greet Carol');
+    await board
+      .getByRole('region', { name: 'Backlog', exact: true })
+      .getByRole('button', { name: 'Add card', exact: true })
+      .click();
+    const assignees = board.getByLabel('Filter by assignee');
+    await expect(assignees.getByRole('option', { name: 'Carol' })).toHaveCount(
+      0,
+    );
+
+    await owner.getByLabel('Invite a registered teammate').fill(email('Carol'));
+    await owner.getByRole('button', { name: 'Add member' }).click();
+    await expect(
+      owner.getByText(email('Carol'), { exact: true }),
+    ).toBeVisible();
+    await carol.goto(boardPath!);
+    await expect(assignees.getByRole('option', { name: 'Carol' })).toHaveCount(
+      1,
+    );
+    await carol
+      .getByRole('button', { name: 'Greet Carol', exact: true })
+      .click();
+    await carol
+      .getByLabel('Assignee', { exact: true })
+      .selectOption({ label: 'Carol' });
+    await carol.getByRole('button', { name: 'Save changes' }).click();
+    const backlog = board.getByRole('region', {
+      name: 'Backlog',
+      exact: true,
+    });
+    await expect(backlog.getByText('Carol', { exact: true })).toBeVisible();
+    await expect(board.getByText('Former member')).toHaveCount(0);
+
+    await backlog.getByLabel('Column options').click();
+    await backlog.getByRole('button', { name: 'Remove empty column' }).click();
+    const rejected = board
+      .getByRole('alert')
+      .filter({ hasText: 'Could not save' });
+    await expect(rejected).toBeVisible();
+    await expect(
+      board.getByRole('button', { name: 'Reconnect board' }),
+    ).toHaveCount(0);
+    await rejected.getByRole('button', { name: 'Discard draft' }).click();
+    await expect(rejected).toHaveCount(0);
+    await expect(
+      board.getByRole('button', { name: 'Reconnect board' }),
+    ).toHaveCount(0);
+  } finally {
+    await ownerContext.close();
+    await carolContext.close();
   }
 });

@@ -28,7 +28,10 @@ export function HistoryMaintenance({
   const history = useQuery({
     queryKey: key,
     queryFn: ({ signal }) =>
-      api<HistoryRetention>(`/api/boards/${boardId}/retention`, { signal }),
+      api<HistoryRetention>(
+        `/api/boards/${encodeURIComponent(boardId)}/retention`,
+        { signal },
+      ),
     enabled: open && canOperate,
     retry: false,
     staleTime: Infinity,
@@ -59,7 +62,7 @@ export function HistoryMaintenance({
     setCompleted(false);
     try {
       const result = await api<HistoryRetention>(
-        `/api/boards/${boardId}/retention`,
+        `/api/boards/${encodeURIComponent(boardId)}/retention`,
         {
           method: 'POST',
           body: JSON.stringify({

@@ -181,3 +181,18 @@ it('keeps unsent text visible when the comment being edited is gone', () => {
     screen.queryByRole('textbox', { name: 'Unsent comment edit' }),
   ).not.toBeInTheDocument();
 });
+
+it('says why a comment of only spaces is not saved', () => {
+  const submit = vi.fn();
+  render(<Harness submit={submit} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit comment' }));
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox', {
+    name: 'Edit comment',
+  });
+  fireEvent.change(editor, { target: { value: '   ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save comment' }));
+  expect(submit).not.toHaveBeenCalled();
+  expect(editor.validationMessage).toBe('Enter some text.');
+  fireEvent.input(editor, { target: { value: 'Words' } });
+  expect(editor.validationMessage).toBe('');
+});

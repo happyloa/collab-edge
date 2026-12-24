@@ -35,8 +35,8 @@ export function Attachments({
             >
               {enabled ? (
                 <a
-                  className="text-primary underline"
-                  href={`/api/attachments/${a.id}`}
+                  className="break-all text-primary underline"
+                  href={`/api/attachments/${encodeURIComponent(a.id)}`}
                 >
                   {a.filename}
                 </a>
@@ -48,9 +48,12 @@ export function Attachments({
                   className="text-xs text-destructive"
                   onClick={async () => {
                     try {
-                      await api(`/api/attachments/${a.id}`, {
-                        method: 'DELETE',
-                      });
+                      await api(
+                        `/api/attachments/${encodeURIComponent(a.id)}`,
+                        {
+                          method: 'DELETE',
+                        },
+                      );
                     } catch (e) {
                       setError(asError(e, 'Delete failed'));
                     }
@@ -106,14 +109,17 @@ export function Attachments({
               try {
                 if (file.size > 10 * 1024 * 1024)
                   throw new Error('Maximum file size is 10 MB');
-                await api(`/api/cards/${cardId}/attachments`, {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': file.type,
-                    'X-Filename': encodeURIComponent(file.name),
+                await api(
+                  `/api/cards/${encodeURIComponent(cardId)}/attachments`,
+                  {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': file.type,
+                      'X-Filename': encodeURIComponent(file.name),
+                    },
+                    body: file,
                   },
-                  body: file,
-                });
+                );
               } catch (e) {
                 setError(asError(e, 'Upload failed'));
               } finally {

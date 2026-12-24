@@ -69,11 +69,17 @@ for (const mode of [
       await dialog.evaluate((element) => element.clientWidth),
     );
     await dialog.getByLabel('Title', { exact: true }).fill(`${title} edited`);
+    // Chromium does not let a page cancel a second Escape in a row, so the
+    // dialog has to come back with the same question. An assertion in between
+    // would count as user activation and hide that.
     await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(dialog.getByRole('alert')).toBeFocused();
     await expect(
       dialog.getByRole('button', { name: 'Continue editing' }),
     ).toBeVisible();
     await dialog.getByRole('button', { name: 'Continue editing' }).click();
+    await expect(dialog.getByLabel('Title', { exact: true })).toBeFocused();
     await expect(dialog.getByLabel('Title', { exact: true })).toHaveValue(
       `${title} edited`,
     );
@@ -98,9 +104,18 @@ for (const mode of [
     await expect(activity).not.toBeVisible();
     await opener.focus();
     await page.keyboard.press('Enter');
+    const archive = dialog.getByRole('button', {
+      name: 'Archive card',
+      exact: true,
+    });
+    await archive.click();
     await dialog
-      .getByRole('button', { name: 'Archive card', exact: true })
+      .getByRole('button', { name: 'Confirm archive card' })
+      .locator('xpath=..')
+      .getByRole('button', { name: 'Cancel' })
       .click();
+    await expect(archive).toBeFocused();
+    await archive.click();
     await dialog
       .getByRole('button', { name: 'Confirm archive card', exact: true })
       .click();
@@ -256,4 +271,95 @@ test('card comment indicator reflects the actual comments and locale', async ({
   ).toBeVisible();
   await setLanguage(page, 'zh-TW');
   await expect(surface.getByRole('img', { name: '1 則留言' })).toBeVisible();
+});
+
+test('card dialog handles blank text, file picker cancel, long words and moved columns', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try as Alice' }).click();
+  await expect(
+    page.getByRole('status', { name: 'Connection status' }),
+  ).toHaveText('Connected');
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const columnTitle = `Moved ${suffix}`;
+  await page.getByLabel('New column name').fill(columnTitle);
+  await page.getByRole('button', { name: '+ Add column' }).click();
+  const column = page.getByRole('region', { name: columnTitle, exact: true });
+  await column.getByLabel('Column options').click();
+  await column.getByRole('button', { name: 'Move left' }).click();
+  const boardColumns = () =>
+    page
+      .getByRole('region', { name: 'Board columns' })
+      .getByRole('heading', { level: 2 })
+      .allTextContents();
+  await expect
+    .poll(async () => (await boardColumns()).at(-1))
+    .not.toBe(columnTitle);
+  const title = `Details ${suffix}`;
+  await page.getByLabel('New card in Backlog').fill(title);
+  await page
+    .getByRole('region', { name: 'Backlog', exact: true })
+    .getByRole('button', { name: 'Add card', exact: true })
+    .click();
+  await page.getByRole('button', { name: title, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'CARD DETAILS' });
+  expect(
+    await dialog
+      .getByRole('combobox', { name: 'Move to' })
+      .getByRole('option')
+      .allTextContents(),
+  ).toEqual(await boardColumns());
+
+  // Dismissing the system file picker bubbles a cancel event to the dialog.
+  await dialog
+    .getByLabel('Upload a file')
+    .dispatchEvent('cancel', { bubbles: true });
+  await expect(dialog).toBeVisible();
+
+  // Spaces pass `required` but are blank to the server.
+  const titleField = dialog.getByLabel('Title', { exact: true });
+  await titleField.fill('   ');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  expect(
+    await titleField.evaluate(
+      (field: HTMLInputElement) => field.validity.patternMismatch,
+    ),
+  ).toBe(true);
+  await expect(dialog).toBeVisible();
+  await titleField.fill(title);
+  const comment = dialog.getByLabel('Add a comment');
+  const post = dialog.getByRole('button', { name: 'Post comment' });
+  const message = () =>
+    comment.evaluate((field: HTMLTextAreaElement) => field.validationMessage);
+  await comment.fill('   ');
+  await post.click();
+  expect(await message()).toBe('Enter some text.');
+  await expect(comment).toBeFocused();
+  const link = `https://example.com/${'token'.repeat(60)}`;
+  await comment.fill(link);
+  expect(await message()).toBe('');
+  await post.click();
+  await expect(
+    dialog.getByRole('listitem').getByText(link, { exact: true }),
+  ).toBeVisible();
+  const content = dialog.locator('.card-detail-content');
+  expect(
+    await content.evaluate((element) => element.scrollWidth),
+  ).toBeLessThanOrEqual(
+    await content.evaluate((element) => element.clientWidth),
+  );
+  await dialog.getByRole('button', { name: 'Close card' }).click();
+  await expect(dialog).not.toBeVisible();
+  if (!(await column.getByRole('button', { name: 'Move left' }).isVisible()))
+    await column.getByLabel('Column options').click();
+  await column.getByRole('button', { name: 'Remove empty column' }).click();
+  await expect(column).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Board settings' }).click();
+  await page.getByRole('button', { name: 'Archive board' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Confirm archive board' }),
+  ).toBeFocused();
 });

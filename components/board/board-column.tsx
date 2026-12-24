@@ -1,6 +1,6 @@
 'use client';
 import { memo } from 'react';
-import { useDroppable } from '@dnd-kit/core';
+import { DragOverlay, useDndContext, useDroppable } from '@dnd-kit/core';
 import {
   SortableContext,
   useSortable,
@@ -17,6 +17,104 @@ import { useI18n } from '../ui/i18n';
 import type { Snapshot, Command } from '../../src/realtime/protocol';
 import type { Pending } from '../../src/realtime/socket-client';
 import type { BoardData, Card } from './types';
+
+function CardDetails({
+  card,
+  people,
+  pending,
+  commentCount,
+}: {
+  card: Card;
+  people: BoardData['people'];
+  pending: boolean;
+  commentCount: number;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      {card.description && (
+        <p className="line-clamp-2 text-xs leading-relaxed wrap-anywhere text-muted">
+          {card.description}
+        </p>
+      )}
+      <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted">
+        <span className="font-mono text-[0.6875rem]">
+          CE–{card.id.slice(0, 4).toUpperCase()}
+        </span>
+        {pending && <span>{t('Saving…')}</span>}
+        {commentCount > 0 && (
+          <span
+            role="img"
+            aria-label={t('{count} comment(s)', { count: commentCount })}
+            className="inline-flex items-center gap-1"
+          >
+            <MessageSquare size={13} aria-hidden="true" />
+            <span aria-hidden="true">{commentCount}</span>
+          </span>
+        )}
+      </div>
+      {(card.assigneeId || card.dueDate) && (
+        <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+          {card.assigneeId && (
+            <span className="tag max-w-full wrap-anywhere">
+              {people.find((p) => p.id === card.assigneeId)?.name ??
+                t('Former member')}
+            </span>
+          )}
+          {card.dueDate && (
+            <time className="tag font-mono" dateTime={card.dueDate}>
+              {card.dueDate}
+            </time>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * The copy that follows the pointer. A sortable card only follows it inside its
+ * own list, so over another column the card would seem to have been dropped.
+ */
+export function CardDragOverlay({
+  cards,
+  people,
+  commentCounts,
+}: {
+  cards: Card[];
+  people: BoardData['people'];
+  commentCounts: Map<string, number>;
+}) {
+  const { active } = useDndContext();
+  const card = cards.find((item) => item.id === active?.id);
+  return (
+    // The move shows once it is queued; animating back first would contradict it.
+    <DragOverlay dropAnimation={null} className="cursor-grabbing">
+      {card && (
+        <div
+          inert
+          data-drag-overlay
+          className="surface px-3 pt-1 pb-3 shadow-float"
+        >
+          <div className="flex items-start gap-1">
+            <p className="min-h-11 min-w-0 flex-1 content-center py-2 text-sm leading-snug font-medium wrap-anywhere">
+              {card.title}
+            </p>
+            <span className="-mr-2 inline-flex size-11 shrink-0 items-center justify-center text-foreground">
+              <GripVertical size={16} aria-hidden="true" />
+            </span>
+          </div>
+          <CardDetails
+            card={card}
+            people={people}
+            pending={false}
+            commentCount={commentCounts.get(card.id) ?? 0}
+          />
+        </div>
+      )}
+    </DragOverlay>
+  );
+}
 
 const SortableCard = memo(function SortableCard({
   card,
@@ -41,7 +139,11 @@ const SortableCard = memo(function SortableCard({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: card.id, disabled: readOnly });
+  } = useSortable({
+    id: card.id,
+    disabled: readOnly,
+    attributes: { roleDescription: t('sortable') },
+  });
   return (
     <div
       ref={setNodeRef}
@@ -54,14 +156,17 @@ const SortableCard = memo(function SortableCard({
     >
       <div className="flex items-start gap-1">
         <button
-          className="min-h-11 flex-1 py-2 text-left text-sm leading-snug font-medium"
+          className="min-h-11 min-w-0 flex-1 py-2 text-left text-sm leading-snug font-medium wrap-anywhere"
           onClick={() => open(card)}
         >
           {card.title}
         </button>
         {!readOnly && (
+          // Global button styles are unlayered, so these overrides need `!`.
+          // Without touch-none the browser scrolls and cancels a touch drag.
           <button
-            className="-mr-2 inline-flex size-11 shrink-0 cursor-grab items-center justify-center rounded-md text-control-border hover:bg-surface-subtle hover:text-foreground"
+            data-card-handle={card.id}
+            className="-mr-2 inline-flex size-11 shrink-0 cursor-grab! touch-none! items-center justify-center rounded-md text-control-border hover:bg-surface-subtle hover:text-foreground"
             aria-label={t('Move {title}', { title: card.title })}
             {...attributes}
             {...listeners}
@@ -70,42 +175,12 @@ const SortableCard = memo(function SortableCard({
           </button>
         )}
       </div>
-      {card.description && (
-        <p className="line-clamp-2 text-xs leading-relaxed text-muted">
-          {card.description}
-        </p>
-      )}
-      <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted">
-        <span className="font-mono text-[0.6875rem]">
-          CE–{card.id.slice(0, 4).toUpperCase()}
-        </span>
-        {pending && <span>{t('Saving…')}</span>}
-        {commentCount > 0 && (
-          <span
-            role="img"
-            aria-label={t('{count} comment(s)', { count: commentCount })}
-            className="inline-flex items-center gap-1"
-          >
-            <MessageSquare size={13} aria-hidden="true" />
-            <span aria-hidden="true">{commentCount}</span>
-          </span>
-        )}
-      </div>
-      {(card.assigneeId || card.dueDate) && (
-        <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-          {card.assigneeId && (
-            <span className="tag">
-              {people.find((p) => p.id === card.assigneeId)?.name ??
-                t('Former member')}
-            </span>
-          )}
-          {card.dueDate && (
-            <time className="tag font-mono" dateTime={card.dueDate}>
-              {card.dueDate}
-            </time>
-          )}
-        </div>
-      )}
+      <CardDetails
+        card={card}
+        people={people}
+        pending={pending}
+        commentCount={commentCount}
+      />
     </div>
   );
 });
@@ -192,6 +267,7 @@ export function BoardColumn({
                   name="title"
                   defaultValue={column.title}
                   required
+                  pattern=".*\S.*"
                   maxLength={160}
                 />
                 <button type="submit">{t('Save')}</button>
@@ -287,12 +363,13 @@ export function BoardColumn({
           <div className="flex items-center gap-1">
             <input
               name="title"
-              className="border-dashed bg-transparent text-sm"
+              className="border-dashed bg-transparent"
               aria-label={t('New card in {title}', {
                 title: column.title,
               })}
               placeholder={t('Add a card…')}
               required
+              pattern=".*\S.*"
               maxLength={160}
             />
             <button

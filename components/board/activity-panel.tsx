@@ -1,5 +1,5 @@
 'use client';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '../ui/providers';
 import { ApiErrorNotice } from '../ui/api-error-notice';
@@ -34,11 +34,27 @@ export function ActivityPanel({
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam, signal }) =>
       api<ActivityPage>(
-        `/api/boards/${boardId}/activity?limit=30${pageParam === undefined ? '' : `&before=${pageParam}`}`,
+        `/api/boards/${encodeURIComponent(boardId)}/activity?limit=30${pageParam === undefined ? '' : `&before=${pageParam}`}`,
         { signal },
       ),
     getNextPageParam: (lastPage) => lastPage.nextBefore ?? undefined,
   });
+  const { data, error, isFetching, refetch } = history;
+  // The socket keeps only the newest events, so a busy board can move past the
+  // loaded history while the panel stays open. Ask once per missing range.
+  const refilledFor = useRef<number | null>(null);
+  useEffect(() => {
+    if (!open || !data || error || isFetching || !liveEvents.length) return;
+    const oldestLive = Math.min(...liveEvents.map((event) => event.revision));
+    const newestLoaded = Math.max(
+      0,
+      ...(data.pages[0]?.events.map((event) => event.revision) ?? []),
+    );
+    if (oldestLive <= newestLoaded + 1 || refilledFor.current === oldestLive)
+      return;
+    refilledFor.current = oldestLive;
+    void refetch({ cancelRefetch: false });
+  }, [open, data, error, isFetching, refetch, liveEvents]);
   const activity = useMemo(
     () =>
       [
@@ -98,8 +114,11 @@ export function ActivityPanel({
             <span>
               {locale === 'en' ? event.type.replace('.', ' · ') : t(event.type)}
             </span>
-            <time className="ml-auto text-xs text-muted">
-              {new Date(event.createdAt).toLocaleTimeString(locale)}
+            <time
+              dateTime={event.createdAt}
+              className="ml-auto text-xs text-muted"
+            >
+              {new Date(event.createdAt).toLocaleString(locale)}
             </time>
           </li>
         ))}

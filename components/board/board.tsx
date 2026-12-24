@@ -1,18 +1,9 @@
 'use client';
 import { useI18n, LanguageSelect } from '../ui/i18n';
 import Link from 'next/link';
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type KeyboardCoordinateGetter,
-} from '@dnd-kit/core';
-import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
+import { DndContext, type DragEndEvent } from '@dnd-kit/core';
 import { ArrowLeft, Activity, Download, Plus, Settings2 } from 'lucide-react';
 import { api } from '../ui/providers';
 import { ApiErrorNotice } from '../ui/api-error-notice';
@@ -23,13 +14,14 @@ import { ConnectionStatus } from '../ui/connection-status';
 import { CardDialog } from './card-dialog';
 import { ActivityPanel } from './activity-panel';
 import { AttemptedChange } from './attempted-change';
-import { BoardColumn } from './board-column';
+import { BoardColumn, CardDragOverlay } from './board-column';
 import { BoardFilters } from './board-filters';
 import { BoardSettings } from './board-settings';
 import { useBoardExport } from './use-board-export';
 import type { BoardData, Card } from './types';
 import { useBoardDrafts } from './use-board-drafts';
-import { useCardMovement } from './use-card-movement';
+import { useCardDragging } from './use-card-dragging';
+import { dropAnchor, useCardMovement } from './use-card-movement';
 import type { CardDraft } from '../../src/drafts/store';
 import { useBoard } from '../../src/realtime/socket-client';
 import { matchesCard, localToday } from '../../src/realtime/card-filters';
@@ -52,7 +44,8 @@ export function BoardLoader({
 
   const query = useQuery({
     queryKey: ['board', id],
-    queryFn: ({ signal }) => api<BoardData>(`/api/boards/${id}`, { signal }),
+    queryFn: ({ signal }) =>
+      api<BoardData>(`/api/boards/${encodeURIComponent(id)}`, { signal }),
   });
   if (query.error && !query.data)
     return (
@@ -83,6 +76,7 @@ export function BoardLoader({
       <Board
         key={`${id}:${query.data.user.id}`}
         initial={query.data}
+        refreshPeople={query.refetch}
         attachmentsEnabled={attachmentsEnabled}
       />
     </>
@@ -90,9 +84,11 @@ export function BoardLoader({
 }
 function Board({
   initial,
+  refreshPeople,
   attachmentsEnabled,
 }: {
   initial: BoardData;
+  refreshPeople: () => Promise<unknown>;
   attachmentsEnabled: boolean;
 }) {
   const { t, errorText, locale } = useI18n();
@@ -125,6 +121,74 @@ function Board({
   const [settings, setSettings] = useState<Snapshot['board'] | null>(null);
   const readOnly =
     (live.role ?? initial.role) === 'VIEWER' || state.board.archived;
+  const title = `${state.board.name} · CollabEdge`;
+  useEffect(() => {
+    const previous = document.title;
+    document.title = title;
+    return () => {
+      // A page navigated to may already have set its own title.
+      if (document.title === title) document.title = previous;
+    };
+  }, [title]);
+  // People arrive only with the board request, so ask again once for each
+  // person who appears later. Unknown people in the first snapshot have left.
+  const askedPeople = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const known = new Set(initial.people.map((person) => person.id));
+    const unknown = [
+      ...state.comments
+        .filter((comment) => !comment.importedAuthorName)
+        .map((comment) => comment.actorId),
+      ...state.cards.flatMap((card) => card.assigneeId ?? []),
+    ].filter((id) => !known.has(id));
+    // Presence proves membership, even for someone who left and came back.
+    for (const { userId } of live.presence)
+      if (!known.has(userId)) unknown.push(`online:${userId}`);
+    const asked = askedPeople.current;
+    askedPeople.current = new Set([...(asked ?? []), ...unknown]);
+    if (asked && unknown.some((id) => !asked.has(id))) void refreshPeople();
+  }, [
+    state.comments,
+    state.cards,
+    live.presence,
+    initial.people,
+    refreshPeople,
+  ]);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const settingsOpen = Boolean(settings && !readOnly);
+  const settingsWereOpen = useRef(false);
+  useEffect(() => {
+    if (
+      settingsWereOpen.current &&
+      !settingsOpen &&
+      document.activeElement === document.body
+    )
+      // Archiving the board also removes the settings button.
+      (
+        settingsButton.current ??
+        document.querySelector<HTMLElement>('[data-board-heading]')
+      )?.focus();
+    settingsWereOpen.current = settingsOpen;
+  }, [settingsOpen]);
+  // A card mounts again in its new column, which drops focus from its handle.
+  const keyboardMove = useRef<{ cardId: string; columnId: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    const moved = keyboardMove.current;
+    if (
+      !moved ||
+      !state.cards.some(
+        (card) => card.id === moved.cardId && card.columnId === moved.columnId,
+      )
+    )
+      return;
+    keyboardMove.current = null;
+    if (document.activeElement === document.body)
+      document
+        .querySelector<HTMLElement>(`[data-card-handle="${moved.cardId}"]`)
+        ?.focus();
+  }, [state.cards]);
   const columns = useMemo(
     () => [...state.columns].sort(byPosition),
     [state.columns],
@@ -135,83 +199,32 @@ function Board({
       counts.set(comment.cardId, (counts.get(comment.cardId) ?? 0) + 1);
     return counts;
   }, [state.comments]);
-  const keyboardCoordinates = useCallback<KeyboardCoordinateGetter>(
-    (event, args) => {
-      // Target neighboring columns explicitly; the sortable getter can keep the
-      // previous empty-column target when a keyboard drag reverses direction.
-      if (event.code !== 'ArrowLeft' && event.code !== 'ArrowRight')
-        return sortableKeyboardCoordinates(event, args);
-
-      const {
-        active,
-        over,
-        collisionRect,
-        droppableRects,
-        droppableContainers,
-      } = args.context;
-      if (!active || !collisionRect) return;
-      event.preventDefault();
-
-      const currentTarget = String(over?.id ?? active.id);
-      const currentColumnId =
-        state.cards.find((card) => card.id === currentTarget)?.columnId ??
-        columns.find((column) => column.id === currentTarget)?.id ??
-        state.cards.find((card) => card.id === active.id)?.columnId;
-      const currentIndex = columns.findIndex(
-        (column) => column.id === currentColumnId,
-      );
-      if (currentIndex < 0) return;
-      const nextColumn =
-        columns[currentIndex + (event.code === 'ArrowRight' ? 1 : -1)];
-      const nextRect =
-        nextColumn &&
-        (droppableRects.get(nextColumn.id) ??
-          droppableContainers
-            .get(nextColumn.id)
-            ?.node.current?.getBoundingClientRect());
-      if (!nextRect) return;
-
-      return {
-        x: nextRect.left + (nextRect.width - collisionRect.width) / 2,
-        y: nextRect.top + (nextRect.height - collisionRect.height) / 2,
-      };
-    },
-    [columns, state.cards],
-  );
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: keyboardCoordinates,
-    }),
-  );
+  const dragging = useCardDragging(state.cards, columns);
   const canExport = live.status === 'Connected' && live.pending.length === 0;
   const { exporting, exportError, exportBoard } = useBoardExport(
     state,
     initial.people,
     canExport,
   );
-  function dragEnd({ active, over }: DragEndEvent) {
+  async function dragEnd({ active, over, activatorEvent }: DragEndEvent) {
     if (filtered || readOnly) return;
     if (!over || active.id === over.id) return;
-    const targetCard = state.cards.find((c) => c.id === over.id);
-    const destination = targetCard?.columnId ?? String(over.id);
-    if (!columns.some((c) => c.id === destination)) return;
-    let beforeId = targetCard?.id ?? null;
-    const moving = state.cards.find((c) => c.id === active.id);
-    if (targetCard && moving?.columnId === destination) {
-      // The sortable list shows a card dragged downward after its target, so
-      // the anchor is the card that follows the target.
-      const siblings = state.cards
-        .filter((c) => c.columnId === destination && !c.archived)
-        .sort(byPosition);
-      const from = siblings.findIndex((c) => c.id === moving.id);
-      const to = siblings.findIndex((c) => c.id === targetCard.id);
-      if (from < to) beforeId = siblings[to + 1]?.id ?? null;
-    }
-    void movement.move({
+    const anchor = dropAnchor(state, active.id, over.id);
+    if (!anchor) return;
+    const cardId = String(active.id);
+    const moving = state.cards.find((card) => card.id === cardId);
+    const refocus =
+      activatorEvent instanceof KeyboardEvent &&
+      moving?.columnId !== anchor.columnId
+        ? { cardId, columnId: anchor.columnId }
+        : null;
+    keyboardMove.current = refocus;
+    const accepted = await movement.move({
       type: 'card.move',
-      payload: { id: String(active.id), columnId: destination, beforeId },
+      payload: { id: cardId, ...anchor },
     });
+    if (!accepted && keyboardMove.current === refocus)
+      keyboardMove.current = null;
   }
   return (
     <div className="min-h-screen">
@@ -238,7 +251,7 @@ function Board({
                   role="img"
                   aria-label={label}
                   title={label}
-                  className={`avatar ${p.status === 'idle' ? 'opacity-50' : ''}`}
+                  className={`avatar ${p.status === 'idle' ? 'border border-border bg-surface-subtle text-muted' : ''}`}
                 >
                   {p.displayName.slice(0, 2).toUpperCase()}
                 </span>
@@ -251,7 +264,7 @@ function Board({
         </div>
       </header>
       <div className="motion-reveal flex flex-wrap items-end justify-between gap-x-4 gap-y-3 px-4 pt-6 pb-4 sm:px-6">
-        <div>
+        <div className="min-w-0">
           <Link
             href="/workspaces"
             className="mb-2 flex items-center gap-1 text-xs text-muted hover:text-foreground"
@@ -262,7 +275,7 @@ function Board({
           <h1
             data-board-heading
             tabIndex={-1}
-            className="text-3xl font-semibold sm:text-4xl"
+            className="text-3xl font-semibold wrap-anywhere sm:text-4xl"
           >
             {state.board.name}
           </h1>
@@ -281,6 +294,7 @@ function Board({
         <div className="-mx-3 flex flex-wrap items-center gap-1 whitespace-nowrap sm:mx-0">
           {!readOnly && (
             <button
+              ref={settingsButton}
               className="button ghost"
               onClick={() => setSettings({ ...state.board })}
             >
@@ -375,7 +389,7 @@ function Board({
                   key={c.id}
                   className="flex items-center justify-between gap-3 py-3"
                 >
-                  <span>{c.title}</span>
+                  <span className="min-w-0 wrap-anywhere">{c.title}</span>
                   {!readOnly && (
                     <button
                       className="button secondary"
@@ -403,6 +417,11 @@ function Board({
         )}
         <ApiErrorNotice
           error={
+            // A rejected change has its own notice below; reconnecting would
+            // not help it.
+            !live.pending.some(
+              (p) => p.state === 'failed' && p.error === live.error,
+            ) &&
             live.error &&
             (live.status === 'Access expired'
               ? new ApiError(live.error, 401, 'UNAUTHENTICATED')
@@ -436,7 +455,9 @@ function Board({
                   className="flex flex-wrap items-center gap-3"
                 >
                   <div className="min-w-0 flex-1 text-sm">
-                    <p>{draft.fields.title || t('Untitled draft')}</p>
+                    <p className="wrap-anywhere">
+                      {draft.fields.title || t('Untitled draft')}
+                    </p>
                     <p className="line-clamp-1 text-xs text-muted">
                       {(
                         draft.comment ||
@@ -528,7 +549,7 @@ function Board({
             </div>
           ))}
         <DndContext
-          sensors={sensors}
+          {...dragging}
           onDragEnd={dragEnd}
           accessibility={{
             screenReaderInstructions: {
@@ -544,10 +565,11 @@ function Board({
                     state.cards.find((card) => card.id === active.id)?.title ??
                     t('Card'),
                 }),
-              onDragOver: ({ over }) => movement.destination(over?.id),
-              onDragEnd: ({ over }) =>
+              onDragOver: ({ active, over }) =>
+                movement.destination(over?.id, active.id),
+              onDragEnd: ({ active, over }) =>
                 over
-                  ? movement.destination(over.id)
+                  ? movement.destination(over.id, active.id)
                   : t('Move cancelled. No destination selected.'),
               onDragCancel: () => t('Drag cancelled.'),
             },
@@ -606,6 +628,7 @@ function Board({
                     aria-label={t('New column name')}
                     placeholder={t('New column…')}
                     required
+                    pattern=".*\S.*"
                     maxLength={160}
                   />
                   <button
@@ -620,6 +643,11 @@ function Board({
               </form>
             )}
           </div>
+          <CardDragOverlay
+            cards={state.cards}
+            people={initial.people}
+            commentCounts={commentCounts}
+          />
         </DndContext>
         <p role="status" aria-label={t('Card movement')} className="sr-only">
           {selected ? '' : movement.message}

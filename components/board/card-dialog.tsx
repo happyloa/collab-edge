@@ -12,7 +12,7 @@ import { useI18n } from '../ui/i18n';
 import { ApiErrorNotice } from '../ui/api-error-notice';
 import { ApiError } from '../../src/lib/api-client';
 import { Attachments } from './attachments';
-import { CommentList, type CommentEdit } from './comment-list';
+import { CommentList, reportBlank, type CommentEdit } from './comment-list';
 import { cardFieldStatus, type CardField } from './card-field-status';
 import type { Pending } from '../../src/realtime/socket-client';
 import type { Snapshot, Command } from '../../src/realtime/protocol';
@@ -73,6 +73,9 @@ export function CardDialog({
 
   const dialog = useRef<HTMLDialogElement>(null);
   const closeGuard = useRef<HTMLDivElement>(null);
+  const archiveButton = useRef<HTMLButtonElement>(null);
+  const commentField = useRef<HTMLTextAreaElement>(null);
+  const returnFocus = useRef<Element | null>(null);
   const editFormId = useId();
   const [restored] = useState(() => {
     const current: DraftFields = {
@@ -108,6 +111,9 @@ export function CardDialog({
   const [saveStatus, setSaveStatus] = useState(
     restoredDraft ? 'Draft saved on this device.' : '',
   );
+  // The last outcome of a draft write, repeated during routine autosaves so
+  // the live region does not announce every keystroke.
+  const [settledStatus, setSettledStatus] = useState(saveStatus);
   const writes = useRef(Promise.resolve());
   const nextDraft = useRef<CardDraft | 'remove' | null>(null);
   const writing = useRef(false);
@@ -178,6 +184,7 @@ export function CardDialog({
     nextDraft.current = dirty ? draft : 'remove';
     if (writing.current) return;
     writing.current = true;
+    let stored = false;
     const next = writes.current
       .catch(() => {})
       .then(async () => {
@@ -187,6 +194,7 @@ export function CardDialog({
             nextDraft.current = null;
             if (latest === 'remove') await removeDraft(draftLease, draftId);
             else await saveDraft(draftLease, latest);
+            stored = latest !== 'remove';
           }
         } finally {
           writing.current = false;
@@ -195,10 +203,13 @@ export function CardDialog({
     writes.current = next;
     void next
       .then(() => {
-        if (!nextDraft.current) setSaveStatus('Draft saved on this device.');
+        if (nextDraft.current) return;
+        setSaveStatus('Draft saved on this device.');
+        setSettledStatus(stored ? 'Draft saved on this device.' : '');
       })
       .catch((error) => {
         setSaveStatus(draftErrorMessage(error));
+        setSettledStatus(draftErrorMessage(error));
       });
   }, [
     title,
@@ -283,8 +294,26 @@ export function CardDialog({
   }, [confirmClose]);
   function requestClose() {
     if (busy) return;
-    if (dirty) setConfirmClose(true);
-    else close();
+    if (dirty) {
+      if (!confirmClose) returnFocus.current = document.activeElement;
+      setConfirmClose(true);
+    } else close();
+  }
+  function continueEditing() {
+    setConfirmClose(false);
+    const content = dialog.current?.querySelector('.card-detail-content');
+    const previous = returnFocus.current;
+    if (
+      previous instanceof HTMLElement &&
+      previous !== dialog.current &&
+      previous !== content &&
+      dialog.current?.contains(previous)
+    )
+      previous.focus();
+    else
+      dialog.current
+        ?.querySelector<HTMLElement>('[data-card-dialog-close]')
+        ?.focus();
   }
   function containTabFocus(event: KeyboardEvent<HTMLDialogElement>) {
     if (
@@ -345,8 +374,16 @@ export function CardDialog({
     <dialog
       ref={dialog}
       onKeyDown={containTabFocus}
-      onClose={requestClose}
+      onClose={() => {
+        // Browsers let a page cancel only one close request per user
+        // activation, so a second Escape closes the dialog natively.
+        if (busy || dirty) dialog.current?.showModal();
+        requestClose();
+        closeGuard.current?.focus();
+      }}
       onCancel={(event) => {
+        // A dismissed file picker also bubbles a cancel event.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         requestClose();
       }}
@@ -392,7 +429,9 @@ export function CardDialog({
             className="notice attention mb-4 text-sm"
           >
             {t(
-              saveStatus ||
+              (saveStatus === 'Saving draft on this device…' &&
+                settledStatus) ||
+                saveStatus ||
                 'Draft storage is unavailable. Keep this tab open or copy your edits.',
             )}
           </p>
@@ -420,7 +459,7 @@ export function CardDialog({
               >
                 {t('Discard and close')}
               </button>
-              <button disabled={busy} onClick={() => setConfirmClose(false)}>
+              <button disabled={busy} onClick={continueEditing}>
                 {t('Continue editing')}
               </button>
             </div>
@@ -516,6 +555,7 @@ export function CardDialog({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   required
+                  pattern=".*\S.*"
                   maxLength={160}
                   readOnly={readOnly}
                   disabled={busy}
@@ -581,6 +621,7 @@ export function CardDialog({
                     {t('Save changes')}
                   </button>
                   <button
+                    ref={archiveButton}
                     type="button"
                     className="text-sm text-destructive"
                     disabled={busy}
@@ -595,7 +636,9 @@ export function CardDialog({
                           base,
                         )
                       )
-                        await discardAndClose();
+                        // Only queued so far: a rejected archive must not
+                        // have cost the user their unsaved text.
+                        await (dirty ? keepAndClose() : discardAndClose());
                     }}
                   >
                     {t(
@@ -605,7 +648,10 @@ export function CardDialog({
                   {confirmArchive && (
                     <button
                       type="button"
-                      onClick={() => setConfirmArchive(false)}
+                      onClick={() => {
+                        setConfirmArchive(false);
+                        archiveButton.current?.focus();
+                      }}
                     >
                       {t('Cancel')}
                     </button>
@@ -638,7 +684,7 @@ export function CardDialog({
                       });
                     }}
                   >
-                    {state.columns.map((c) => (
+                    {[...state.columns].sort(byPosition).map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.title}
                       </option>
@@ -769,6 +815,14 @@ export function CardDialog({
                   onSubmit={async (e) => {
                     e.preventDefault();
                     if (busy) return;
+                    if (!comment.trim()) {
+                      if (commentField.current)
+                        reportBlank(
+                          commentField.current,
+                          t('Enter some text.'),
+                        );
+                      return;
+                    }
                     setBusy(true);
                     if (
                       await mutate({
@@ -787,6 +841,7 @@ export function CardDialog({
                   <label className="field">
                     {t('Add a comment')}
                     <textarea
+                      ref={commentField}
                       aria-label={t('Add a comment')}
                       name="body"
                       required

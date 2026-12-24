@@ -161,3 +161,109 @@ test('workspace and board fit the requested widths in both languages and themes'
     await board.close();
   }
 });
+
+test.describe('on a touch phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('long names stay inside the page and a finger can drag a card by its handle', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/register');
+    await page.getByLabel('Your name').fill('W'.repeat(80));
+    await page
+      .getByLabel('Email address')
+      .fill(`touch-${crypto.randomUUID()}@example.com`);
+    await page
+      .getByLabel('Password', { exact: true })
+      .fill('Responsive-test-password-2026');
+    await page
+      .getByRole('button', { name: 'Create account', exact: true })
+      .click();
+    await page.getByLabel('New workspace', { exact: true }).fill('Touch team');
+    await page.getByRole('button', { name: 'Create workspace' }).click();
+    await page.getByLabel('New board', { exact: true }).fill('Touch board');
+    await page.getByRole('button', { name: 'Create board' }).click();
+    await page.getByRole('link', { name: /Touch board/ }).click();
+    await expect(
+      page.getByRole('status', { name: 'Connection status' }),
+    ).toHaveText('Connected');
+
+    const longName = 'M'.repeat(160);
+    await page.getByRole('button', { name: 'Board settings' }).click();
+    await page.getByLabel('Board name', { exact: true }).fill(longName);
+    await page.getByRole('button', { name: 'Save board name' }).click();
+    await expect(
+      page.getByRole('heading', { name: longName, exact: true }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await expect(page.getByLabel('Filter by assignee')).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+
+    const column = page.getByRole('region', { name: 'Backlog', exact: true });
+    const input = page.getByLabel('New card in Backlog');
+    await expect(input).toHaveCSS('font-size', '16px');
+    for (const title of ['First card', 'Second card', longName]) {
+      await input.fill(title);
+      await column
+        .getByRole('button', { name: 'Add card', exact: true })
+        .click();
+      await expect(
+        column.getByRole('button', { name: title, exact: true }),
+      ).toBeVisible();
+    }
+    const longHandle = page.getByRole('button', { name: `Move ${longName}` });
+    const [longCard, longGrip] = await Promise.all([
+      column.locator('.sortable-surface').last().boundingBox(),
+      longHandle.boundingBox(),
+    ]);
+    expect(longGrip!.x + longGrip!.width).toBeLessThanOrEqual(
+      longCard!.x + longCard!.width,
+    );
+
+    const handle = page.getByRole('button', { name: 'Move First card' });
+    await expect(handle).toHaveCSS('touch-action', 'none');
+    // Keep the gesture away from the edges, where dragging scrolls the page.
+    await handle.evaluate((element) =>
+      element.scrollIntoView({ block: 'center', behavior: 'instant' }),
+    );
+    const from = (await handle.boundingBox())!;
+    const to = (await page
+      .getByRole('button', { name: 'Move Second card' })
+      .boundingBox())!;
+    const x = from.x + from.width / 2;
+    const startY = from.y + from.height / 2;
+    const endY = to.y + to.height / 2 + 4;
+    // Real touch input, so the browser may claim the gesture for scrolling.
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x, y: startY }],
+    });
+    for (let step = 1; step <= 12; step++) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y: startY + ((endY - startY) * step) / 12 }],
+      });
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(resolve)),
+      );
+    }
+    await expect(handle).toHaveAttribute('aria-pressed', 'true');
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+    await session.detach();
+    await expect(
+      page.getByRole('status', { name: 'Card movement' }),
+    ).toHaveText('Moved First card to Backlog.');
+    expect(
+      await column
+        .locator('.sortable-surface > div:first-child > button:first-child')
+        .allTextContents(),
+    ).toEqual(['Second card', 'First card', longName]);
+  });
+});

@@ -64,10 +64,10 @@ export function BoardFilters({
         id="board-filters"
         className={`${filtersOpen ? 'flex' : 'hidden'} w-full flex-wrap items-center gap-2 sm:flex sm:w-auto`}
       >
-        <label>
+        <label className="max-w-full min-w-0">
           <span className="sr-only">{t('Filter by assignee')}</span>
           <select
-            className="w-auto"
+            className="w-auto max-w-full"
             value={assignee}
             onChange={(e) => onAssignee(e.target.value)}
           >

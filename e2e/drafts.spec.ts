@@ -119,6 +119,68 @@ test('offline fields and comments survive reload, close confirmation and deliber
   ).toHaveLength(1);
 });
 
+test('archiving a card keeps an unsent comment as a draft', async ({
+  page,
+}) => {
+  await openDemo(page);
+  const title = `Archive with text ${crypto.randomUUID().slice(0, 8)}`;
+  await page.getByLabel('New card in Backlog').fill(title);
+  await page
+    .getByRole('region', { name: 'Backlog', exact: true })
+    .getByRole('button', { name: 'Add card', exact: true })
+    .click();
+  await page.getByRole('button', { name: title, exact: true }).click();
+  await page.getByLabel('Add a comment', { exact: true }).fill('Not sent yet');
+  await page.getByRole('button', { name: 'Archive card', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm archive card' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole('button', { name: title, exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole('button', { name: `Review draft for ${title}`, exact: true })
+    .click();
+  await expect(dialog.getByLabel('Unsent comment')).toHaveValue('Not sent yet');
+  await dialog.getByRole('button', { name: 'Close card' }).click();
+  await dialog.getByRole('button', { name: 'Discard and close' }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect.poll(() => drafts(page)).toEqual([]);
+});
+
+test('the draft status is announced once, not on every keystroke', async ({
+  page,
+}) => {
+  const { card } = await openDemo(page);
+  await page.getByRole('button', { name: card.title, exact: true }).click();
+  const description = page.getByLabel('Description', { exact: true });
+  await description.press('End');
+  await description.pressSequentially('a');
+  const status = page.getByRole('status', { name: 'Draft status' });
+  await expect(status).toHaveText('Draft saved on this device.');
+  await expect.poll(async () => (await drafts(page)).length).toBe(1);
+  await status.evaluate((element) => {
+    element.dataset.changes = '0';
+    new MutationObserver((records) => {
+      element.dataset.changes = String(
+        Number(element.dataset.changes) + records.length,
+      );
+    }).observe(element, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+  });
+  await description.pressSequentially('bcdef', { delay: 50 });
+  const stored = async () =>
+    ((await drafts(page)) as { fields: { description: string } }[])[0]?.fields
+      .description;
+  await expect.poll(stored).toBe(await description.inputValue());
+  await expect(status).toHaveAttribute('data-changes', '0');
+  await page.getByRole('button', { name: 'Close card' }).click();
+  await page.getByRole('button', { name: 'Discard and close' }).click();
+});
+
 test('separate tabs keep independent drafts and restored edits retain conflict guards', async ({
   page,
   context,

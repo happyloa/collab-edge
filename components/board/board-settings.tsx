@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../ui/i18n';
 import type { Snapshot, Command } from '../../src/realtime/protocol';
 
@@ -16,6 +16,11 @@ export function BoardSettings({
 
   const [title, setTitle] = useState(initial.name);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // It replaces the button that had focus.
+    if (confirmArchive) confirmButton.current?.focus();
+  }, [confirmArchive]);
   return (
     <section
       className="surface motion-reveal mb-4 space-y-4 p-5"
@@ -40,6 +45,7 @@ export function BoardSettings({
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             required
+            pattern=".*\S.*"
             maxLength={160}
           />
         </label>
@@ -58,6 +64,7 @@ export function BoardSettings({
             )}
           </p>
           <button
+            ref={confirmButton}
             className="button secondary"
             onClick={async () => {
               if (
