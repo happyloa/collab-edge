@@ -130,7 +130,12 @@ test('public demo preserves conflicts, restores cards and never calls an API', a
   await expect(
     page.getByRole('button', { name: 'Write the launch story', exact: true }),
   ).toBeVisible();
+  await expect(page).toHaveTitle('CollabEdge — Interactive demo');
   await page.getByRole('radio', { name: '繁體中文' }).check();
+  await expect(page).toHaveTitle('CollabEdge — 互動展示');
+  await expect(
+    page.getByRole('heading', { name: '網站上線計畫', exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: '重設展示' })).toBeVisible();
   await expect(
     page.getByRole('link', { name: '雙瀏覽器測試導覽' }),
@@ -140,6 +145,7 @@ test('public demo preserves conflicts, restores cards and never calls an API', a
   ).toBeVisible();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW');
+  await expect(page).toHaveTitle('CollabEdge — 互動展示');
   const fonts = await page.evaluate(async () => {
     await document.fonts.ready;
     // Latin text renders in Instrument Sans, so ask about the glyphs each
@@ -163,4 +169,77 @@ test('public demo preserves conflicts, restores cards and never calls an API', a
   ).toBe(true);
   expect(apiRequests).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('edits to different fields merge without a conflict', async ({ page }) => {
+  await page.goto('./');
+  await page
+    .getByRole('button', { name: 'Write the launch story', exact: true })
+    .click();
+  await page
+    .getByRole('textbox', { name: 'Description', exact: true })
+    .fill('Only the description changed');
+  await page.getByRole('button', { name: 'Simulate teammate edit' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  const card = page
+    .getByRole('article')
+    .filter({ hasText: 'Only the description changed' });
+  await expect(card.getByRole('button', { name: /^Bob · / })).toBeVisible();
+  const revision = page.getByText(/^Revision \d+$/);
+  await expect(revision).toHaveText('Revision 2');
+  await card.getByRole('button', { name: /^Bob · / }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(revision).toHaveText('Revision 2');
+});
+
+test('the card dialog shows its own errors and returns focus when it closes', async ({
+  page,
+}) => {
+  await page.goto('./');
+  const dialog = page.getByRole('dialog');
+  const card = page.getByRole('button', {
+    name: 'Write the launch story',
+    exact: true,
+  });
+  await card.focus();
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Title', { exact: true }).fill('   ');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Check the title and date before saving.',
+  );
+  await page.getByRole('button', { name: 'Close card' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(card).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await page
+    .getByRole('textbox', { name: 'Description', exact: true })
+    .fill('Saved');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Archive card', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'Website Launch', exact: true }),
+  ).toBeFocused();
+});
+
+test('the chosen color theme survives a reload', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('./');
+  const root = page.locator('html');
+  await expect(root).not.toHaveAttribute('data-theme');
+  await page.getByRole('button', { name: 'Toggle color theme' }).click();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(root).toHaveCSS('color-scheme', 'dark');
 });

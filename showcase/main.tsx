@@ -3,10 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { ArrowUpRight, RotateCcw } from 'lucide-react';
 import { LanguageSelect, LocaleProvider, useI18n } from '../components/ui/i18n';
 import { ThemeToggle } from '../components/ui/theme';
+import { parseTheme, themeCookie } from '../components/ui/theme-cookie';
 import { BrandMark } from '../components/ui/brand-mark';
 import { SkipLink } from '../components/ui/skip-link';
 import { CollaborationStory } from '../components/collaboration-story';
-import { parseLocale } from '../src/i18n/messages';
+import { localeCookie, parseLocale, translate } from '../src/i18n/messages';
 import { applyEvent } from '../src/realtime/board-reducer';
 import { prepareMutation, ConflictError } from '../src/realtime/mutations';
 import {
@@ -30,7 +31,14 @@ function CardModal({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
+    const previousFocus = document.activeElement;
     dialog.current?.showModal();
+    // Unmounting an open dialog skips the browser's own focus restoration.
+    return () => {
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected)
+        previousFocus.focus();
+      else document.querySelector<HTMLElement>('[data-board-heading]')?.focus();
+    };
   }, []);
   return (
     <dialog
@@ -44,8 +52,10 @@ function CardModal({
   );
 }
 
+const invalidDraft = 'Check the title and date before saving.';
+
 function Showcase() {
-  const { t, errorText } = useI18n();
+  const { t, errorText, locale } = useI18n();
   const [state, setState] = useState(fixture);
   const [search, setSearch] = useState('');
   const [assignee, setAssignee] = useState('');
@@ -53,16 +63,20 @@ function Showcase() {
   const [archived, setArchived] = useState(false);
   const [draft, setDraft] = useState<{
     card: Snapshot['cards'][number];
+    original: Snapshot['cards'][number];
     base: number;
   } | null>(null);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
   const [activity, setActivity] = useState<string[]>([]);
+  useEffect(() => {
+    document.title = `CollabEdge — ${translate(locale, 'Interactive demo')}`;
+  }, [locale]);
 
   function commit(command: Command, baseRevision = state.board.revision) {
     const parsed = commandSchema.safeParse(command);
     if (!parsed.success) {
-      setError(t('Check the title and date before saving.'));
+      setError(invalidDraft);
       return false;
     }
     try {
@@ -87,37 +101,41 @@ function Showcase() {
       setError('');
       return true;
     } catch (caught) {
+      setError('');
       if (caught instanceof ConflictError) setConflict(true);
-      else setError(errorText(caught instanceof Error ? caught.message : ''));
+      else setError(caught instanceof Error ? caught.message : '');
       return false;
     }
   }
-  function save(retry = false) {
-    if (!draft) return;
-    if (
-      commit(
-        {
-          type: 'card.update',
-          payload: {
-            id: draft.card.id,
-            title: draft.card.title,
-            description: draft.card.description,
-            assigneeId: draft.card.assigneeId,
-            dueDate: draft.card.dueDate,
-          },
-        },
-        retry ? state.board.revision : draft.base,
-      )
-    ) {
-      setDraft(null);
-      setConflict(false);
-    }
-  }
-  function reset() {
-    setState(fixture());
+  function closeDraft() {
     setDraft(null);
     setConflict(false);
     setError('');
+  }
+  function save(retry = false) {
+    if (!draft) return;
+    const { card, original } = draft;
+    const payload: Extract<Command, { type: 'card.update' }>['payload'] = {
+      id: card.id,
+    };
+    if (card.title !== original.title) payload.title = card.title;
+    if (card.description !== original.description)
+      payload.description = card.description;
+    if (card.assigneeId !== original.assigneeId)
+      payload.assigneeId = card.assigneeId;
+    if (card.dueDate !== original.dueDate) payload.dueDate = card.dueDate;
+    if (
+      Object.keys(payload).length === 1 ||
+      commit(
+        { type: 'card.update', payload },
+        retry ? state.board.revision : draft.base,
+      )
+    )
+      closeDraft();
+  }
+  function reset() {
+    setState(fixture());
+    closeDraft();
     setActivity([]);
     setSearch('');
     setAssignee('');
@@ -128,6 +146,11 @@ function Showcase() {
     (card) =>
       card.archived === archived &&
       matchesCard(card, search, assignee, due, localToday()),
+  );
+  const errorNotice = error && (
+    <p className="notice error mb-4" role="alert">
+      {error === invalidDraft ? t(error) : errorText(error)}
+    </p>
   );
   return (
     <>
@@ -193,7 +216,13 @@ function Showcase() {
         </div>
         <div className="motion-reveal motion-delay-2 mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-semibold">Website Launch</h2>
+            <h2
+              className="text-xl font-semibold"
+              data-board-heading
+              tabIndex={-1}
+            >
+              {t('Website Launch')}
+            </h2>
             <p className="mt-1 text-sm text-muted">
               {t('Revision {revision}', { revision: state.board.revision })}
             </p>
@@ -271,11 +300,7 @@ function Showcase() {
             {t('Archived cards')}
           </label>
         </div>
-        {error && (
-          <p className="notice error mb-4" role="alert">
-            {error}
-          </p>
-        )}
+        {!draft && errorNotice}
         {!visible.length && (
           <p className="notice mb-4">{t('No matching cards')}</p>
         )}
@@ -307,6 +332,7 @@ function Showcase() {
                         onClick={() => {
                           setDraft({
                             card: { ...card },
+                            original: card,
                             base: state.board.revision,
                           });
                           setConflict(false);
@@ -373,10 +399,10 @@ function Showcase() {
         </footer>
       </main>
       {draft && (
-        <CardModal close={() => setDraft(null)} label={t('Edit card')}>
+        <CardModal close={closeDraft} label={t('Edit card')}>
           <div className="mb-5 flex items-center justify-between border-b border-border pb-4">
             <h2 className="text-xl font-semibold">{t('Edit card')}</h2>
-            <button className="button secondary" onClick={() => setDraft(null)}>
+            <button className="button secondary" onClick={closeDraft}>
               {t('Close card')}
             </button>
           </div>
@@ -395,6 +421,7 @@ function Showcase() {
               </button>
             </div>
           )}
+          {errorNotice}
           <form
             className="space-y-4"
             onSubmit={(event) => {
@@ -515,7 +542,7 @@ function Showcase() {
                       payload: { id: draft.card.id },
                     })
                   )
-                    setDraft(null);
+                    closeDraft();
                 }}
               >
                 {t('Archive card')}
@@ -554,13 +581,16 @@ function Showcase() {
   );
 }
 
-const locale = parseLocale(
-  document.cookie
+function readCookie(name: string) {
+  return document.cookie
     .split('; ')
-    .find((part) => part.startsWith('collabedge_locale='))
-    ?.split('=')[1],
-);
+    .find((part) => part.startsWith(`${name}=`))
+    ?.split('=')[1];
+}
+const locale = parseLocale(readCookie(localeCookie));
 document.documentElement.lang = locale;
+const theme = parseTheme(readCookie(themeCookie));
+if (theme) document.documentElement.dataset.theme = theme;
 createRoot(document.getElementById('root')!).render(
   <LocaleProvider initialLocale={locale}>
     <Showcase />

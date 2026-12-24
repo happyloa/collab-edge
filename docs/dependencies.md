@@ -4,7 +4,7 @@ jose 6.3.1 is used for Cloudflare Access JWT signature and claim verification, f
 
 GSAP 3.15.1 supplies the landing page's scoped entrance and ScrollTrigger sequences, plus transitions in the collaboration illustration shared with the public demo. Each component cleans up its animation context, honors `prefers-reduced-motion`, and leaves draggable board elements to the drag-and-drop library.
 
-Vinext 1.4.9 and its official Cloudflare adapter 1.5.1 use the stable releases. Development and build scripts use `vite dev` and `vite build`. The adapter supports the project's Wrangler configuration and deployment command. Its `cf` peer is optional and not installed; `vinext-cloudflare deploy` keeps using Wrangler for this `wrangler.jsonc` project, and its `--dry-run` validation passed on 2026-11-12. React, react-dom and react-server-dom-webpack use the same version.
+Vinext 1.4.9 and its official Cloudflare adapter 1.5.1 use the stable releases. Development and build scripts use `vite dev` and `vite build`. The adapter supports the project's Wrangler configuration and deployment command. Its `cf` peer is optional and not installed; `vinext-cloudflare deploy` keeps using Wrangler for this `wrangler.jsonc` project, and its `--dry-run` validation passed on 2026-12-25. React, react-dom and react-server-dom-webpack use the same version.
 
 Checked against the npm registry on 2026-12-25, every direct dependency uses its newest release that satisfies pnpm's minimum release age, with two exceptions:
 
