@@ -41,8 +41,13 @@ export function Dashboard() {
   const detail = useQuery({
     queryKey: ['workspace', id],
     queryFn: ({ signal }) =>
-      api<WorkspaceDetail>(`/api/workspaces/${id}`, { signal }),
+      api<WorkspaceDetail>(`/api/workspaces/${encodeURIComponent(id ?? '')}`, {
+        signal,
+      }),
     enabled: !!id,
+    // Boards are renamed and archived on their own page, so refresh the cached
+    // list on every visit and workspace switch.
+    staleTime: 0,
   });
   async function run(fn: () => Promise<unknown>) {
     if (!ready || pending.current || logoutPending.current) return;
@@ -61,7 +66,7 @@ export function Dashboard() {
     }
   }
   async function action(data: object) {
-    await api(`/api/workspaces/${id}`, {
+    await api(`/api/workspaces/${encodeURIComponent(id ?? '')}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     });
@@ -105,7 +110,7 @@ export function Dashboard() {
           </button>
         </div>
       </header>
-      <div className="mx-auto grid max-w-7xl gap-8 px-5 py-8 sm:px-6 lg:grid-cols-4 lg:gap-12 lg:py-12">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-5 py-8 sm:px-6 lg:grid-cols-4 lg:gap-12 lg:py-12">
         <fieldset
           disabled={!ready || busy || signingOut}
           aria-busy={busy}
@@ -117,7 +122,7 @@ export function Dashboard() {
               {list.data?.map((w) => (
                 <button
                   key={w.id}
-                  className={`flex min-h-11 w-full items-center gap-3 rounded-lg p-3 text-left text-sm ${w.id === id ? 'bg-surface-subtle font-semibold text-foreground' : 'text-muted hover:bg-surface-subtle'}`}
+                  className={`flex min-h-11 w-full items-center gap-3 rounded-lg p-3 text-left text-sm wrap-anywhere ${w.id === id ? 'bg-surface-subtle font-semibold text-foreground' : 'text-muted hover:bg-surface-subtle'}`}
                   aria-pressed={w.id === id}
                   onClick={() => setSelected(w.id)}
                 >
@@ -175,7 +180,7 @@ export function Dashboard() {
               session.data.verifiedEmail &&
               session.data.canVerifyEmail &&
               session.data.emailVerified === false && (
-                <div className="notice mb-6">
+                <div className="notice mb-6 wrap-anywhere">
                   <p>
                     {t(
                       'Your account uses {current}. Cloudflare Access verified {verified}. Use the verified email to enable password recovery.',
@@ -212,13 +217,13 @@ export function Dashboard() {
                 void client.invalidateQueries({ queryKey: ['workspace'] });
               }}
             />
-            {list.isPending && (
+            {(list.isPending || (id && detail.isPending)) && (
               <div role="status" className="max-w-xs text-sm text-muted">
                 <div className="loading-bar mb-3" aria-hidden="true" />
                 {t('Loading your workspaces…')}
               </div>
             )}
-            {!id && !list.isPending && (
+            {list.data && !id && (
               <div className="surface p-10">
                 <h1 className="text-3xl font-semibold">
                   {t('No workspaces yet')}
@@ -231,7 +236,7 @@ export function Dashboard() {
             {detail.data && (
               <>
                 <div className="flex flex-wrap items-center gap-3">
-                  <h1 className="text-4xl font-semibold">
+                  <h1 className="text-4xl font-semibold wrap-anywhere">
                     {detail.data.workspace.name}
                   </h1>
                   <span className="badge" data-workspace-role>

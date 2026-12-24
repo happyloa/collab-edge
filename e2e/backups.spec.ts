@@ -343,4 +343,33 @@ test('owners cancel uploads and release staging before starting a new restore', 
   await expect(
     page.getByRole('link', { name: 'Open restored board' }),
   ).toBeVisible();
+  await expect(page.getByLabel('Board backup file')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Restore another backup' }).click();
+  await expect(
+    page.getByRole('link', { name: 'Open restored board' }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel('Board backup file')).toBeFocused();
+  await page.getByLabel('Board backup file').setInputFiles({
+    name: 'empty.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await expect(
+    page.getByText(
+      '0 column(s) · 0 card(s) · 0 comment(s) · 0 file reference(s)',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await page
+    .getByRole('checkbox', {
+      name: 'I understand this creates a new board and uses the workspace capacity.',
+    })
+    .check();
+  await page.getByRole('button', { name: 'Restore as new board' }).click();
+  await expect(
+    page.getByRole('link', { name: 'Open restored board' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: /Empty restored board/ }),
+  ).toHaveCount(2);
 });

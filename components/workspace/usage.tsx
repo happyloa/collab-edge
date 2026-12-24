@@ -42,7 +42,10 @@ export function Usage({ workspaceId }: { workspaceId: string }) {
   const usage = useQuery({
     queryKey: ['workspace', workspaceId, 'usage'],
     queryFn: ({ signal }) =>
-      api<WorkspaceUsage>(`/api/workspaces/${workspaceId}/usage`, { signal }),
+      api<WorkspaceUsage>(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/usage`,
+        { signal },
+      ),
     enabled: open,
     staleTime: 60000,
     retry: false,
@@ -111,7 +114,7 @@ export function Usage({ workspaceId }: { workspaceId: string }) {
               <div className="grid gap-4 sm:grid-cols-2">
                 {usage.data.boardUsage.map((board) => (
                   <article className="surface p-4" key={board.id}>
-                    <h2 className="font-semibold">
+                    <h2 className="font-semibold wrap-anywhere">
                       {board.name}
                       {board.archived && (
                         <span className="ml-2 text-xs text-muted">
@@ -133,7 +136,7 @@ export function Usage({ workspaceId }: { workspaceId: string }) {
                     </dl>
                     <p className="mt-3 text-xs text-muted">
                       {t(
-                        '{archived} archived cards · {comments} comments total',
+                        '{archived} archived card(s) · {comments} comment(s) total',
                         {
                           archived: board.archivedCards,
                           comments: board.commentCount,

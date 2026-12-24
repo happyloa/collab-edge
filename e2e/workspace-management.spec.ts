@@ -90,3 +90,43 @@ test('workspace forms serialize submissions, retain failed inputs and reset cont
   ).toBeVisible();
   expect(duplicateKeys).toEqual([]);
 });
+
+test('returning from a board shows its new name and archived state', async ({
+  page,
+}) => {
+  await page.goto('/register');
+  await page.getByLabel('Your name').fill('Returning tester');
+  await page
+    .getByLabel('Email address')
+    .fill(`returning-${crypto.randomUUID()}@example.com`);
+  await page
+    .getByLabel('Password', { exact: true })
+    .fill('A-workspace-test-password-2026');
+  await page
+    .getByRole('button', { name: 'Create account', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/workspaces$/);
+  await page
+    .getByLabel('New workspace', { exact: true })
+    .fill('Returning workspace');
+  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await page.getByLabel('New board', { exact: true }).fill('Before');
+  await page.getByRole('button', { name: 'Create board' }).click();
+  await page.getByRole('link', { name: /Before/ }).click();
+  await page.getByRole('button', { name: 'Board settings' }).click();
+  await page.getByLabel('Board name').fill('Renamed');
+  await page.getByRole('button', { name: 'Save board name' }).click();
+  await expect(page.getByRole('heading', { name: 'Renamed' })).toBeVisible();
+  // Client navigation keeps the query cache; page.goto would hide stale data.
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click();
+  await page.getByRole('link', { name: /Renamed/ }).click();
+  await page.getByRole('button', { name: 'Board settings' }).click();
+  await page
+    .getByRole('button', { name: 'Archive board', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Confirm archive board' }).click();
+  await expect(page.getByText('This board is archived.')).toBeVisible();
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click();
+  await expect(page.getByText('No boards yet.')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Renamed/ })).toHaveCount(0);
+});

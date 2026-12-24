@@ -158,3 +158,52 @@ test('reconnecting under another account preserves the draft without submitting 
     current.snapshot.cards.find((item) => item.id === card.id)?.description,
   ).toBe(card.description);
 });
+
+test('the workspace page separates loading and failure from having no workspaces', async ({
+  page,
+}) => {
+  await page.goto('/register');
+  await page.getByLabel('Your name').fill('Loading Tester');
+  await page
+    .getByLabel('Email address')
+    .fill(`loading-${crypto.randomUUID()}@example.com`);
+  await page
+    .getByLabel('Password', { exact: true })
+    .fill('A-recovery-password-2026');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  const empty = page.getByRole('heading', { name: 'No workspaces yet' });
+  await expect(empty).toBeVisible();
+  await page.getByLabel('New workspace', { exact: true }).fill('Kept Team');
+  await page.getByRole('button', { name: 'Create workspace' }).click();
+  const heading = page.getByRole('heading', { name: 'Kept Team' });
+  await expect(heading).toBeVisible();
+  await page.route('**/api/workspaces', (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'Service temporarily unavailable' }),
+    }),
+  );
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/workspaces/*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(pageAlert(page)).toContainText(
+    'Service temporarily unavailable',
+  );
+  await expect(empty).toHaveCount(0);
+  await page.unroute('**/api/workspaces');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Kept Team', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('Loading your workspaces…')).toBeVisible();
+  release();
+  await expect(heading).toBeVisible();
+  await expect(page.getByText('Loading your workspaces…')).toHaveCount(0);
+});

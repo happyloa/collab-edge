@@ -1,8 +1,15 @@
 'use client';
+import { useState } from 'react';
 import { Users, ArrowRightLeft } from 'lucide-react';
 import { useI18n } from '../ui/i18n';
 import { PasswordInput } from '../ui/password-input';
 import type { WorkspaceDetail } from './types';
+
+/** Cancel removes itself, so hand focus back to the button beside it. */
+function focusConfirmButton(cancel: HTMLElement) {
+  if (cancel.previousElementSibling instanceof HTMLElement)
+    cancel.previousElementSibling.focus();
+}
 
 export function Members({
   detail,
@@ -19,6 +26,8 @@ export function Members({
 }) {
   const { t, locale } = useI18n();
   const id = detail.workspace.id;
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   return (
     <section className="surface mt-10 p-6">
       <h2 className="flex items-center gap-2 font-semibold">
@@ -31,15 +40,15 @@ export function Members({
             key={member.userId}
             className="flex flex-wrap items-center justify-between gap-3 py-4"
           >
-            <div>
+            <div className="wrap-anywhere">
               <p className="text-sm font-medium">{member.name}</p>
               <p className="text-xs text-muted">{member.email}</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {detail?.role === 'OWNER' && member.role !== 'OWNER' ? (
                 <>
                   <select
-                    className="w-auto text-xs"
+                    className="w-auto text-base sm:text-xs"
                     aria-label={t('Role for {name}', {
                       name: member.name,
                     })}
@@ -58,18 +67,38 @@ export function Members({
                     <option value="VIEWER">{t('VIEWER')}</option>
                   </select>
                   <button
-                    className="text-xs text-destructive"
-                    onClick={() =>
-                      void run(() =>
-                        action({
+                    type="button"
+                    className={`text-left text-xs wrap-anywhere text-destructive ${confirmRemove === member.userId ? 'font-semibold' : ''}`}
+                    onClick={() => {
+                      if (confirmRemove !== member.userId) {
+                        setConfirmRemove(member.userId);
+                        return;
+                      }
+                      void run(async () => {
+                        await action({
                           action: 'remove',
                           userId: member.userId,
-                        }),
-                      )
-                    }
+                        });
+                        setConfirmRemove(null);
+                      });
+                    }}
                   >
-                    {t('Remove')}
+                    {confirmRemove === member.userId
+                      ? t('Confirm remove {name}', { name: member.name })
+                      : t('Remove')}
                   </button>
+                  {confirmRemove === member.userId && (
+                    <button
+                      type="button"
+                      className="text-xs"
+                      onClick={(event) => {
+                        focusConfirmButton(event.currentTarget);
+                        setConfirmRemove(null);
+                      }}
+                    >
+                      {t('Cancel')}
+                    </button>
+                  )}
                 </>
               ) : (
                 <span className="badge">{t(member.role)}</span>
@@ -154,7 +183,7 @@ export function Members({
                 )}
               </p>
               {detail.transfer ? (
-                <div className="notice mt-4">
+                <div className="notice mt-4 wrap-anywhere">
                   <p>
                     {t('Transfer pending for {name} until {date}.', {
                       name:
@@ -300,17 +329,35 @@ export function Members({
         </div>
       )}
       {detail.role !== 'OWNER' && (
-        <button
-          className="mt-5 text-sm text-destructive"
-          onClick={() =>
-            void run(async () => {
-              await action({ action: 'leave' });
-              onLeave();
-            })
-          }
-        >
-          {t('Leave workspace')}
-        </button>
+        <div className="mt-5 flex flex-wrap items-center gap-4 text-sm">
+          <button
+            type="button"
+            className={`text-destructive ${confirmLeave ? 'font-semibold' : ''}`}
+            onClick={() => {
+              if (!confirmLeave) {
+                setConfirmLeave(true);
+                return;
+              }
+              void run(async () => {
+                await action({ action: 'leave' });
+                onLeave();
+              });
+            }}
+          >
+            {t(confirmLeave ? 'Confirm leave workspace' : 'Leave workspace')}
+          </button>
+          {confirmLeave && (
+            <button
+              type="button"
+              onClick={(event) => {
+                focusConfirmButton(event.currentTarget);
+                setConfirmLeave(false);
+              }}
+            >
+              {t('Cancel')}
+            </button>
+          )}
+        </div>
       )}
     </section>
   );

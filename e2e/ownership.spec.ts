@@ -123,9 +123,54 @@ test('owner and recipient confirm an ownership transfer from separate accounts',
     await expect(
       owner.getByRole('button', { name: 'Request transfer' }),
     ).toHaveCount(0);
+    let changes = 0;
+    for (const page of [owner, recipient])
+      page.on('request', (request) => {
+        if (request.method() === 'PATCH') changes++;
+      });
+    const members = recipient.getByRole('listitem').filter({
+      hasText: ownerEmail,
+    });
+    const remove = members.getByRole('button', { name: 'Remove', exact: true });
+    const confirmRemove = members.getByRole('button', {
+      name: 'Confirm remove Transfer Owner',
+    });
+    await remove.click();
+    await expect(confirmRemove).toBeVisible();
+    await members.getByRole('button', { name: 'Cancel' }).click();
+    await expect(remove).toBeFocused();
+    await remove.click();
+    await expect(confirmRemove).toBeVisible();
+    expect(changes).toBe(0);
+    await confirmRemove.click();
+    await expect(members).toHaveCount(0);
+    expect(changes).toBe(1);
+    await recipient.getByLabel('Invite a registered teammate').fill(ownerEmail);
+    await recipient.getByRole('button', { name: 'Add member' }).click();
+    await expect(remove).toBeVisible();
+
+    await owner.reload();
+    const leave = owner.getByRole('button', {
+      name: 'Leave workspace',
+      exact: true,
+    });
+    await leave.click();
+    await owner.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(leave).toBeFocused();
+    await leave.click();
+    const confirmLeave = owner.getByRole('button', {
+      name: 'Confirm leave workspace',
+    });
+    await expect(confirmLeave).toBeVisible();
     await expect(
-      owner.getByRole('button', { name: 'Leave workspace' }),
+      owner.getByRole('heading', { name: 'Transfer Team' }),
     ).toBeVisible();
+    expect(changes).toBe(2);
+    await confirmLeave.click();
+    await expect(
+      owner.getByRole('heading', { name: 'No workspaces yet' }),
+    ).toBeVisible();
+    expect(changes).toBe(3);
   } finally {
     await ownerContext.close();
     await recipientContext.close();

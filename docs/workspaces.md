@@ -2,7 +2,7 @@
 
 ## Management
 
-`Dashboard` owns workspace selection, queries and mutation coordination. `Members` handles invitations, roles, removal, ownership transfer and leaving a workspace. `DeleteAccount` handles password confirmation and deletion progress. Shared response types live in `components/workspace/types.ts`.
+`Dashboard` owns workspace selection, queries and mutation coordination. `Members` handles invitations, roles, removal, ownership transfer and leaving a workspace; removing a member and leaving each need a second, confirming click. The board list is read again on every visit, so renames and archives made on a board show at once. `DeleteAccount` handles password confirmation and deletion progress. Shared response types live in `components/workspace/types.ts`.
 
 Each workspace action sets a synchronous pending guard before sending, and controls stay disabled until the request and the query refresh finish; sign-out also waits for it. Failed requests keep their inputs and require an explicit retry. Forms reset when the selected workspace changes, creating an active board clears the archive filter, and a workspace that is no longer accessible falls back to one from the refreshed list. Server authorization, password checks, transaction guards and quotas remain authoritative.
 

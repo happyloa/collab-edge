@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Upload } from 'lucide-react';
 import { api } from '../ui/providers';
@@ -44,7 +44,7 @@ export function Restore({
     queryFn: async ({ signal }) =>
       (
         await api<{ job: RestoreStatus | null }>(
-          `/api/workspaces/${workspaceId}/restores`,
+          `/api/workspaces/${encodeURIComponent(workspaceId)}/restores`,
           {
             signal,
           },
@@ -80,11 +80,13 @@ export function Restore({
   async function cleanup(receipt: RestoreStatus) {
     for (let page = 0; page <= Math.ceil(BACKUP_LIMITS.items / 500); page++) {
       const result = await api<{ done: boolean }>(
-        `/api/restore-jobs/${receipt.id}`,
+        `/api/restore-jobs/${encodeURIComponent(receipt.id)}`,
         { method: 'POST', body: JSON.stringify({ action: 'cleanup' }) },
       );
       if (result.done) {
-        setCleaned(true);
+        // Only a finished receipt stays on screen. A cancelled one is dropped, so
+        // the next restore must start with its own cleanup still outstanding.
+        setCleaned(receipt.state !== 'cancelled');
         if (receipt.state === 'cancelled') {
           setJob(null);
           attempt.current = null;
@@ -95,6 +97,26 @@ export function Restore({
       }
     }
     throw new Error('Temporary backup cleanup is incomplete. Try again.');
+  }
+  const picker = useRef<HTMLInputElement>(null);
+  const focusPicker = useRef(false);
+  const receiptId = current?.id;
+  useEffect(() => {
+    if (receiptId || !focusPicker.current) return;
+    focusPicker.current = false;
+    picker.current?.focus();
+  }, [receiptId]);
+  function startAnother() {
+    // The button goes away with the receipt; continue at the next step.
+    focusPicker.current = true;
+    setJob(null);
+    setSource(null);
+    setAssignees({});
+    setConfirmed(false);
+    setCleaned(false);
+    setError(null);
+    attempt.current = null;
+    client.setQueryData(['workspace', workspaceId, 'restore'], null);
   }
   async function operate(action: () => Promise<void>) {
     if (busy) return;
@@ -115,13 +137,13 @@ export function Restore({
         job ??
         (
           await api<{ job: RestoreStatus | null }>(
-            `/api/workspaces/${workspaceId}/restores`,
+            `/api/workspaces/${encodeURIComponent(workspaceId)}/restores`,
           )
         ).job;
       if (!receipt) {
         attempt.current ??= crypto.randomUUID();
         receipt = await api<RestoreStatus>(
-          `/api/workspaces/${workspaceId}/restores`,
+          `/api/workspaces/${encodeURIComponent(workspaceId)}/restores`,
           {
             method: 'POST',
             body: JSON.stringify({
@@ -134,7 +156,9 @@ export function Restore({
           },
         );
       } else {
-        receipt = await api<RestoreStatus>(`/api/restore-jobs/${receipt.id}`);
+        receipt = await api<RestoreStatus>(
+          `/api/restore-jobs/${encodeURIComponent(receipt.id)}`,
+        );
       }
       setJob(receipt);
       if (receipt.root !== source.transfer.root)
@@ -153,15 +177,18 @@ export function Restore({
           source.transfer.items.filter((item) => item.index > received),
         )) {
           receipt = await api<RestoreStatus>(
-            `/api/restore-jobs/${receipt.id}`,
+            `/api/restore-jobs/${encodeURIComponent(receipt.id)}`,
             { method: 'PATCH', body: JSON.stringify({ items }) },
           );
           setJob(receipt);
         }
-        receipt = await api<RestoreStatus>(`/api/restore-jobs/${receipt.id}`, {
-          method: 'POST',
-          body: JSON.stringify({ action: 'complete' }),
-        });
+        receipt = await api<RestoreStatus>(
+          `/api/restore-jobs/${encodeURIComponent(receipt.id)}`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ action: 'complete' }),
+          },
+        );
         setJob(receipt);
       }
       if (receipt.state !== 'complete')
@@ -202,7 +229,7 @@ export function Restore({
               className="rounded-lg border border-border p-4 text-sm"
               role="status"
             >
-              <p className="font-medium">{current.header.name}</p>
+              <p className="font-medium wrap-anywhere">{current.header.name}</p>
               <p>
                 {t('Uploaded {received} of {expected} records.', {
                   received: current.received,
@@ -239,6 +266,16 @@ export function Restore({
                   </Link>
                 </p>
               )}
+              {current.state === 'complete' && cleaned && (
+                <button
+                  type="button"
+                  className="button secondary mt-3"
+                  disabled={busy}
+                  onClick={startAnother}
+                >
+                  {t('Restore another backup')}
+                </button>
+              )}
               {current.state !== 'uploading' && !cleaned && (
                 <button
                   type="button"
@@ -257,7 +294,7 @@ export function Restore({
                   onClick={() =>
                     void operate(async () => {
                       const cancelled = await api<RestoreStatus>(
-                        `/api/restore-jobs/${current.id}`,
+                        `/api/restore-jobs/${encodeURIComponent(current.id)}`,
                         { method: 'DELETE' },
                       );
                       setJob(cancelled);
@@ -276,6 +313,7 @@ export function Restore({
               <label className="field">
                 {t('Board backup file')}
                 <input
+                  ref={picker}
                   type="file"
                   accept=".json,application/json"
                   disabled={busy || active.isPending || !!active.error}
@@ -316,12 +354,12 @@ export function Restore({
               </label>
               {source && (
                 <div className="space-y-4 text-sm">
-                  <p className="font-semibold">
+                  <p className="font-semibold wrap-anywhere">
                     {source.backup.snapshot.board.name}
                   </p>
                   <p>
                     {t(
-                      '{columns} columns · {cards} cards · {comments} comments · {files} file references',
+                      '{columns} column(s) · {cards} card(s) · {comments} comment(s) · {files} file reference(s)',
                       {
                         ...source.transfer.header.counts,
                         files: source.transfer.header.counts.attachments,
@@ -342,7 +380,7 @@ export function Restore({
                   </p>
                   {!current &&
                     sourceAssignees.map((sourceId) => (
-                      <label key={sourceId} className="field">
+                      <label key={sourceId} className="field wrap-anywhere">
                         {t('Assign imported tasks from {name}', {
                           name:
                             source.backup.people.find(

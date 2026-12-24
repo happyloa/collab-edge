@@ -101,6 +101,9 @@ test('owners inspect scoped capacity, retry explicitly and retain archived usage
     await expect(
       region.getByRole('heading', { name: 'Capacity board' }),
     ).toBeVisible();
+    await expect(
+      region.getByText('0 archived card(s) · 0 comment(s) total'),
+    ).toBeVisible();
     await owner.getByRole('link', { name: /Capacity board/ }).click();
     await expect(
       owner.getByRole('status', { name: 'Connection status' }),

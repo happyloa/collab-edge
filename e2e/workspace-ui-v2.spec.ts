@@ -1,4 +1,5 @@
-import { test, expect, setLanguage } from './fixture';
+import { test, expect, isolatedContext, setLanguage } from './fixture';
+import type { Page } from '@playwright/test';
 
 test('board access comes before management and remains usable on narrow screens', async ({
   page,
@@ -48,4 +49,68 @@ test('board access comes before management and remains usable on narrow screens'
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
+});
+
+test('long names and emails stay inside a phone-width workspace page', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const memberContext = await isolatedContext(browser, testInfo);
+  const member = await memberContext.newPage();
+  const suffix = crypto.randomUUID().replaceAll('-', '');
+  const memberName = 'Wolfeschlegelsteinhausenbergerdorff'.repeat(2);
+  const memberEmail = `averylongmailboxname${suffix}@example.com`;
+  const workspaceName = 'MarketingOperationsTeam2027'.repeat(2);
+  const boardName = 'Website launch and Q3 marketing planning';
+  async function register(target: Page, name: string, email: string) {
+    await target.goto('/register');
+    await target.getByLabel('Your name').fill(name);
+    await target.getByLabel('Email address').fill(email);
+    await target
+      .getByLabel('Password', { exact: true })
+      .fill('A-layout-test-password-2026');
+    await target
+      .getByRole('button', { name: 'Create account', exact: true })
+      .click();
+    await expect(target).toHaveURL(/\/workspaces$/);
+  }
+  const overflow = () =>
+    page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+  try {
+    await register(member, memberName, memberEmail);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await register(page, 'Layout owner', `long-${suffix}@example.com`);
+    await page.getByLabel('New workspace', { exact: true }).fill(workspaceName);
+    await page.getByRole('button', { name: 'Create workspace' }).click();
+    await expect(
+      page.getByRole('heading', { name: workspaceName }),
+    ).toBeVisible();
+    for (const name of [boardName, workspaceName]) {
+      await page.getByLabel('New board', { exact: true }).fill(name);
+      await page.getByRole('button', { name: 'Create board' }).click();
+      await expect(
+        page.getByRole('link', { name: new RegExp(name) }),
+      ).toBeVisible();
+    }
+    await page.getByLabel('Invite a registered teammate').fill(memberEmail);
+    await page.getByRole('button', { name: 'Add member' }).click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: `Confirm remove ${memberName}` }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Capacity and limits' }).click();
+    await expect(page.getByRole('heading', { name: boardName })).toBeVisible();
+    // iOS Safari zooms the page when a focused control is below 16px.
+    await expect(
+      page.getByLabel(`Role for ${memberName}`, { exact: true }),
+    ).toHaveCSS('font-size', '16px');
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await overflow(), `${width}`).toBeLessThanOrEqual(0);
+    }
+  } finally {
+    await memberContext.close();
+  }
 });
