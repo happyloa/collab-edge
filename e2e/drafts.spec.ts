@@ -1,4 +1,4 @@
-import { test, expect } from './fixture';
+import { test, expect, pageAlert } from './fixture';
 import type { Page } from '@playwright/test';
 import type { Snapshot, BoardEvent } from '../src/realtime/protocol';
 import type { DraftLease } from '../src/drafts/store';
@@ -166,10 +166,9 @@ test('separate tabs keep independent drafts and restored edits retain conflict g
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('dialog')).not.toBeVisible();
   await expect(
-    page.getByRole('alert').filter({ hasText: 'Edit conflict' }),
+    pageAlert(page).filter({ hasText: 'Edit conflict' }),
   ).toContainText('First tab draft');
-  await page
-    .getByRole('alert')
+  await pageAlert(page)
     .filter({ hasText: 'Edit conflict' })
     .getByRole('button', { name: 'Review draft', exact: true })
     .click();
@@ -251,11 +250,10 @@ test('a recovered committed mutation keeps its UUID and does not duplicate a com
   );
   await page.reload();
   await expect(
-    page.getByRole('alert').filter({ hasText: 'Recovered edit' }),
+    pageAlert(page).filter({ hasText: 'Recovered edit' }),
   ).toContainText(body);
   await expect(
-    page
-      .getByRole('alert')
+    pageAlert(page)
       .filter({ hasText: 'Recovered edit' })
       .getByText('Comment', { exact: true }),
   ).toBeVisible();

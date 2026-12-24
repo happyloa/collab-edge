@@ -53,3 +53,10 @@ export function isolatedContext(
     },
   });
 }
+
+/** App alerts only: Vinext's client-navigation announcer is also role="alert". */
+export function pageAlert(page: Page) {
+  return page
+    .getByRole('alert')
+    .and(page.locator(':not(#__next-route-announcer__)'));
+}

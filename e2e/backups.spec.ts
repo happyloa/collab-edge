@@ -1,4 +1,4 @@
-import { test, expect } from './fixture';
+import { test, expect, pageAlert } from './fixture';
 import type { Snapshot } from '../src/realtime/protocol';
 import { createBoardBackup } from '../src/backups/format';
 
@@ -105,7 +105,7 @@ test('owners preview backups, resume committed uploads after reload and retry fi
   await page
     .getByLabel('Board backup file')
     .setInputFiles(upload('damaged.json', damaged));
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(pageAlert(page)).toContainText(
     'Backup is invalid, damaged or exceeds board limits.',
   );
   expect(
@@ -172,7 +172,7 @@ test('owners preview backups, resume committed uploads after reload and retry fi
     } else await route.continue();
   });
   await page.getByRole('button', { name: 'Restore as new board' }).click();
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(pageAlert(page)).toBeVisible();
   expect(lostUpload).toBe(true);
   expect(
     (
@@ -194,7 +194,7 @@ test('owners preview backups, resume committed uploads after reload and retry fi
     })
     .check();
   await page.getByRole('button', { name: 'Resume restore' }).click();
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(pageAlert(page)).toBeVisible();
   expect(lostCompletion).toBe(true);
   const completed = (await (
     await page.request.get(`/api/workspaces/${workspaceId}`)
@@ -318,7 +318,7 @@ test('owners cancel uploads and release staging before starting a new restore', 
       : route.continue(),
   );
   await page.getByRole('button', { name: 'Restore as new board' }).click();
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(pageAlert(page)).toBeVisible();
   await page.getByRole('button', { name: 'Cancel pending restore' }).click();
   await expect(
     page.getByRole('button', { name: 'Cancel pending restore' }),

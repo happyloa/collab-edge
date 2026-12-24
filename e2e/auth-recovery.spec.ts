@@ -1,4 +1,4 @@
-import { test, expect, setLanguage } from './fixture';
+import { test, expect, setLanguage, pageAlert } from './fixture';
 
 test('recovery is reachable from login and validates both passwords', async ({
   page,
@@ -18,11 +18,11 @@ test('recovery is reachable from login and validates both passwords', async ({
     .getByLabel('Confirm new password')
     .fill('A-different-password-2026');
   await submit.click();
-  await expect(page.getByRole('alert')).toHaveText('Passwords do not match');
+  await expect(pageAlert(page)).toHaveText('Passwords do not match');
 
   await setLanguage(page, 'zh-TW');
   await expect(page.getByRole('heading', { name: '重設密碼' })).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveText('兩次輸入的密碼不相同');
+  await expect(pageAlert(page)).toHaveText('兩次輸入的密碼不相同');
   await page.getByRole('link', { name: '返回登入' }).click();
   await expect(page).toHaveURL(/\/login$/);
 });

@@ -1,4 +1,10 @@
-import { test, expect, isolatedContext, setLanguage } from './fixture';
+import {
+  test,
+  expect,
+  isolatedContext,
+  setLanguage,
+  pageAlert,
+} from './fixture';
 import type { Page } from '@playwright/test';
 import { translate, type Locale } from '../src/i18n/messages';
 
@@ -87,7 +93,7 @@ test('owner and recipient confirm an ownership transfer from separate accounts',
       .selectOption({ label: 'Transfer Recipient' });
     await owner.getByLabel('Confirm with your password').fill('incorrect');
     await owner.getByRole('button', { name: 'Request transfer' }).click();
-    await expect(owner.getByRole('alert')).toContainText('Incorrect password');
+    await expect(pageAlert(owner)).toContainText('Incorrect password');
     await owner.getByLabel('Confirm with your password').fill(password);
     await owner.getByRole('button', { name: 'Request transfer' }).click();
     await expect(
@@ -100,9 +106,7 @@ test('owner and recipient confirm an ownership transfer from separate accounts',
     ).toBeVisible();
     await recipient.getByLabel('Confirm with your password').fill('incorrect');
     await recipient.getByRole('button', { name: 'Accept ownership' }).click();
-    await expect(recipient.getByRole('alert')).toContainText(
-      'Incorrect password',
-    );
+    await expect(pageAlert(recipient)).toContainText('Incorrect password');
     await recipient.getByLabel('Confirm with your password').fill(password);
     await recipient.getByRole('button', { name: 'Accept ownership' }).click();
     await expect(

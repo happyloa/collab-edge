@@ -1,4 +1,4 @@
-import { test, expect } from './fixture';
+import { test, expect, pageAlert } from './fixture';
 import type { Snapshot } from '../src/realtime/protocol';
 
 test('registration keeps inputs after a non-JSON failure and retries only on submission', async ({
@@ -23,7 +23,7 @@ test('registration keeps inputs after a non-JSON failure and retries only on sub
     else await route.continue();
   });
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(pageAlert(page)).toContainText(
     'The service is temporarily unavailable',
   );
   await expect(page.getByLabel('Your name')).toHaveValue('Gateway Tester');
@@ -80,7 +80,7 @@ test('a board draft survives session expiry and sign-in in another tab', async (
     buffer: Buffer.from('Recovered upload'),
   };
   await page.getByLabel('Upload a file').setInputFiles(file);
-  await expect(page.getByRole('alert')).toContainText('Please sign in');
+  await expect(pageAlert(page)).toContainText('Please sign in');
   const popupPromise = page.waitForEvent('popup');
   await page
     .getByRole('link', { name: 'Sign in in another tab', exact: true })

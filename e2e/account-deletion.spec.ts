@@ -1,4 +1,4 @@
-import { test, expect, isolatedContext } from './fixture';
+import { test, expect, isolatedContext, pageAlert } from './fixture';
 import type { Page } from '@playwright/test';
 
 const password = 'Portfolio-account-password-2026';
@@ -54,7 +54,7 @@ test('a member can delete their login while a workspace owner keeps access', asy
     await member
       .getByRole('button', { name: 'Permanently delete account' })
       .click();
-    await expect(member.getByRole('alert')).toHaveText('Incorrect password');
+    await expect(pageAlert(member)).toHaveText('Incorrect password');
     await member.getByLabel('Confirm with your password').fill(password);
     await member
       .getByRole('button', { name: 'Permanently delete account' })
@@ -66,9 +66,7 @@ test('a member can delete their login while a workspace owner keeps access', asy
     const signIn = member.getByRole('button', { name: 'Sign in', exact: true });
     await expect(signIn).toBeEnabled();
     await signIn.click();
-    await expect(member.getByRole('alert')).toHaveText(
-      'Invalid email or password',
-    );
+    await expect(pageAlert(member)).toHaveText('Invalid email or password');
     await owner.reload();
     await expect(
       owner.getByRole('heading', { name: 'Keep Team' }),

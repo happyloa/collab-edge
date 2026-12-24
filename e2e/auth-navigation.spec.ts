@@ -1,4 +1,4 @@
-import { test, expect, isolatedContext } from './fixture';
+import { test, expect, isolatedContext, pageAlert } from './fixture';
 import { DEMO } from '../src/db/demo';
 
 test('following authentication links does not report page errors', async ({
@@ -7,6 +7,10 @@ test('following authentication links does not report page errors', async ({
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
+  // Leaving mid-load aborts module imports, which WebKit reports as page errors.
+  await expect(
+    page.getByRole('button', { name: 'Toggle color theme' }),
+  ).toBeEnabled();
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
   await expect(page.getByLabel('Email address')).toBeEnabled();
   await page.getByRole('link', { name: 'Create an account' }).click();
@@ -93,7 +97,7 @@ test('sign out waits for hydration, prevents duplicate requests and permits retr
   });
   const signOut = page.getByRole('button', { name: 'Sign out' });
   await signOut.click();
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(pageAlert(page)).toBeVisible();
   await expect(signOut).toBeEnabled();
   await signOut.click();
   await expect(signOut).toBeDisabled();

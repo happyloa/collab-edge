@@ -1,4 +1,4 @@
-import { test, expect } from './fixture';
+import { test, expect, pageAlert } from './fixture';
 
 test('workspace forms serialize submissions, retain failed inputs and reset context-bound drafts', async ({
   page,
@@ -54,7 +54,7 @@ test('workspace forms serialize submissions, retain failed inputs and reset cont
   await expect.poll(() => requests).toBe(1);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeDisabled();
   release();
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(pageAlert(page)).toContainText(
     'Service temporarily unavailable',
   );
   await expect(name).toHaveValue('Workspace A');
