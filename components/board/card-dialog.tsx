@@ -613,7 +613,11 @@ export function CardDialog({
               >
                 {t('Discard and close')}
               </button>
-              <button disabled={busy} onClick={continueEditing}>
+              <button
+                className="text-control"
+                disabled={busy}
+                onClick={continueEditing}
+              >
                 {t('Continue editing')}
               </button>
             </div>
@@ -802,7 +806,7 @@ export function CardDialog({
                   <button
                     ref={archiveButton}
                     type="button"
-                    className="text-sm text-destructive"
+                    className="text-control text-sm text-destructive"
                     disabled={busy || held}
                     onClick={async (event) => {
                       if (!confirmArchive) {
@@ -828,6 +832,7 @@ export function CardDialog({
                   {confirmArchive && (
                     <button
                       type="button"
+                      className="text-control"
                       onClick={() => {
                         setConfirmArchive(false);
                         archiveButton.current?.focus();
@@ -873,7 +878,7 @@ export function CardDialog({
                 </label>
                 <button
                   type="button"
-                  className="text-sm text-primary underline underline-offset-4"
+                  className="text-control text-sm text-primary underline underline-offset-4"
                   aria-expanded={positionOpen}
                   onClick={() => setPositionOpen((value) => !value)}
                 >

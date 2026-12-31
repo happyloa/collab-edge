@@ -118,7 +118,7 @@ export function AuthForm({
         </div>
         {!registerMode && (
           <div className="text-right text-sm">
-            <Link href="/reset-password" className="text-primary">
+            <Link href="/reset-password" className="text-control text-primary">
               {t('Forgot password?')}
             </Link>
           </div>
@@ -141,7 +141,7 @@ export function AuthForm({
       <p className="mt-6 text-sm text-muted">
         {t(registerMode ? 'Already have an account?' : 'New here?')}{' '}
         <Link
-          className="text-primary underline underline-offset-4"
+          className="text-control text-primary underline underline-offset-4"
           href={switchModeHref}
         >
           {t(registerMode ? 'Sign in' : 'Create an account')}

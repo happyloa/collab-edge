@@ -173,6 +173,7 @@ export function CommentList({
                   </button>
                   <button
                     type="button"
+                    className="text-control"
                     disabled={busy}
                     onClick={() => stopEditing(comment.id)}
                   >
@@ -204,7 +205,7 @@ export function CommentList({
                     <button
                       type="button"
                       data-comment-edit={comment.id}
-                      className="text-muted underline underline-offset-4 hover:text-foreground"
+                      className="text-control text-muted underline underline-offset-4 hover:text-foreground"
                       disabled={busy}
                       aria-disabled={unconfirmed(comment)}
                       title={
@@ -229,8 +230,8 @@ export function CommentList({
                       type="button"
                       className={
                         confirmDelete === comment.id
-                          ? 'font-semibold text-destructive'
-                          : 'text-muted underline underline-offset-4 hover:text-destructive'
+                          ? 'text-control font-semibold text-destructive'
+                          : 'text-control text-muted underline underline-offset-4 hover:text-destructive'
                       }
                       disabled={busy}
                       aria-disabled={unconfirmed(comment)}
@@ -273,6 +274,7 @@ export function CommentList({
                   {confirmDelete === comment.id && (
                     <button
                       type="button"
+                      className="text-control"
                       disabled={busy}
                       onClick={(event) => {
                         focusConfirmButton(event.currentTarget);
@@ -303,7 +305,12 @@ export function CommentList({
               readOnly
             />
           </label>
-          <button type="button" disabled={busy} onClick={() => onEdit(null)}>
+          <button
+            type="button"
+            className="text-control"
+            disabled={busy}
+            onClick={() => onEdit(null)}
+          >
             {t('Discard draft')}
           </button>
         </div>

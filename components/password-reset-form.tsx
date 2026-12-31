@@ -110,7 +110,7 @@ export function PasswordResetForm({
       <p className="mt-6 text-center text-sm">
         <Link
           href={signedIn && !done ? '/workspaces' : '/login'}
-          className="text-primary"
+          className="text-control text-primary"
         >
           {t(signedIn && !done ? 'Back to workspaces' : 'Back to sign in')}
         </Link>

@@ -1,4 +1,5 @@
 import { test, expect, isolatedContext, pageAlert } from './fixture';
+import type { Locator } from '@playwright/test';
 import { DEMO } from '../src/db/demo';
 
 test('following authentication links does not report page errors', async ({
@@ -166,7 +167,16 @@ test('session state keeps guests and signed-in users on the right pages', async 
     .getByRole('link', { name: 'Open workspace' });
   await expect(openWorkspace).toBeVisible();
   // The arrow sits beside the text, not on a line of its own.
-  expect((await openWorkspace.boundingBox())!.height).toBeLessThan(30);
+  const middle = async (locator: Locator) => {
+    const { y, height } = (await locator.boundingBox())!;
+    return y + height / 2;
+  };
+  expect(
+    Math.abs(
+      (await middle(openWorkspace.locator('svg'))) -
+        (await middle(openWorkspace)),
+    ),
+  ).toBeLessThan(4);
   await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Try as Alice' })).toHaveCount(
     0,

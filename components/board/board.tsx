@@ -332,7 +332,7 @@ function Board({
             <div className="relative mb-2 w-fit text-xs text-muted">
               <Link
                 href={workspaceHref}
-                className="flex items-center gap-1 hover:text-foreground"
+                className="text-control flex items-center gap-1 hover:text-foreground"
               >
                 <ArrowLeft size={13} />
                 {t('Workspace')}
@@ -546,7 +546,10 @@ function Board({
                   >
                     {t('Review draft')}
                   </button>
-                  <button onClick={() => void drafts.discard(draft.id)}>
+                  <button
+                    className="text-control"
+                    onClick={() => void drafts.discard(draft.id)}
+                  >
                     {t('Discard draft')}
                   </button>
                 </article>
@@ -594,7 +597,10 @@ function Board({
               >
                 {t('Retry my draft')}
               </button>
-              <button onClick={() => live.dismiss(p.mutation.clientMutationId)}>
+              <button
+                className="text-control"
+                onClick={() => live.dismiss(p.mutation.clientMutationId)}
+              >
                 {t('Discard draft')}
               </button>
             </div>
@@ -782,6 +788,7 @@ function Board({
                   {t('Retry my draft')}
                 </button>
                 <button
+                  className="text-control"
                   onClick={(event) => {
                     focusCardDialogClose(event.currentTarget);
                     void live.dismiss(p.mutation.clientMutationId);

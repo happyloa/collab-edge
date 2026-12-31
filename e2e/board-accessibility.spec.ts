@@ -395,6 +395,60 @@ test('card dialog handles blank text, file picker cancel, long words and moved c
   ).toBeFocused();
 });
 
+test('controls are at least 24 px in both directions on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const small = () =>
+    page.evaluate(() =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          'a[href], button, select, summary, textarea, input:not([type=checkbox], [type=file], [type=radio])',
+        ),
+      ]
+        .filter((control) => {
+          const { width, height } = control.getBoundingClientRect();
+          return (
+            width > 0 &&
+            // Links inside a sentence are exempt, and so is the skip link.
+            getComputedStyle(control).display !== 'inline' &&
+            !control.matches('.skip-link, .sr-only') &&
+            Math.min(width, height) < 24
+          );
+        })
+        .map((control) => control.textContent || control.ariaLabel),
+    );
+  await page.goto('/');
+  await expect(page.getByRole('radio', { name: 'English' })).toBeEnabled();
+  expect(await small()).toEqual([]);
+  await page.getByRole('button', { name: 'Try as Alice' }).click();
+  await expect(
+    page.getByRole('status', { name: 'Connection status' }),
+  ).toHaveText('Connected');
+  await page
+    .getByRole('region', { name: 'Backlog', exact: true })
+    .getByLabel('Column options')
+    .click();
+  expect(await small()).toEqual([]);
+  await page.getByRole('button', { name: 'Board settings' }).click();
+  expect(await small()).toEqual([]);
+  await page
+    .getByRole('button', { name: 'Map the customer journey', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Add a comment').fill('Tap me');
+  await dialog.getByRole('button', { name: 'Post comment' }).click();
+  await dialog.getByRole('button', { name: 'Delete comment' }).last().click();
+  await dialog.getByRole('button', { name: 'Archive card' }).click();
+  expect(await small()).toEqual([]);
+  await dialog.getByRole('button', { name: 'Close card' }).click();
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Members', exact: true }),
+  ).toBeVisible();
+  expect(await small()).toEqual([]);
+});
+
 test('column options close on Escape, on a press or focus elsewhere and when another opens', async ({
   page,
 }) => {

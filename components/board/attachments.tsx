@@ -68,7 +68,7 @@ export function Attachments({
                 <div className="flex shrink-0 flex-wrap items-center gap-4 text-xs">
                   <button
                     type="button"
-                    className={`text-destructive ${confirmDelete === a.id ? 'font-semibold' : ''}`}
+                    className={`text-control text-destructive ${confirmDelete === a.id ? 'font-semibold' : ''}`}
                     disabled={busy}
                     onClick={(event) => {
                       if (confirmDelete !== a.id) setConfirmDelete(a.id);
@@ -82,6 +82,7 @@ export function Attachments({
                   {confirmDelete === a.id && (
                     <button
                       type="button"
+                      className="text-control"
                       disabled={busy}
                       onClick={(event) => {
                         focusConfirmButton(event.currentTarget);

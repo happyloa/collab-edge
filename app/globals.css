@@ -229,6 +229,11 @@ h1 {
   .button.ghost {
     @apply border border-transparent bg-transparent px-3 font-medium text-foreground;
   }
+  /* A press area of at least 24 px for controls that are only a line of text;
+     the margin gives the space back, so nothing around them moves. */
+  .text-control {
+    @apply -my-1.5 py-1.5;
+  }
   .button.ghost[aria-expanded='true'],
   .button.ghost[aria-pressed='true'] {
     @apply border-control-border bg-surface-subtle;
