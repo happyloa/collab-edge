@@ -156,6 +156,7 @@ const SortableCard = memo(function SortableCard({
     >
       <div className="flex items-start gap-1">
         <button
+          data-card-open={card.id}
           className="min-h-11 min-w-0 flex-1 py-2 text-left text-sm leading-snug font-medium wrap-anywhere"
           onClick={() => open(card)}
         >
@@ -292,9 +293,16 @@ export function BoardColumn({
   openCard: (card: Card) => void;
 }) {
   const { t } = useI18n();
-  // The board revision when typing began, so that a rename by someone else
-  // since then is a conflict instead of being overwritten.
-  const renameBase = useRef<number | undefined>(undefined);
+  // The name and board revision when typing began, so that a rename by someone
+  // else since then is a conflict instead of being overwritten.
+  const renameFrom = useRef<{ title: string; revision: number } | null>(null);
+  // Until an own rename is confirmed, no revision includes it.
+  const renaming = pending.some(
+    ({ state, mutation: { command } }) =>
+      state === 'pending' &&
+      command.type === 'column.rename' &&
+      command.payload.id === column.id,
+  );
   const [addedId, setAddedId] = useState('');
   const added = hiddenCards.find((card) => card.id === addedId);
   return (
@@ -313,7 +321,9 @@ export function BoardColumn({
               className="mb-3 flex gap-2"
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (renaming) return;
                 const form = e.currentTarget;
+                const from = renameFrom.current;
                 if (
                   await mutate(
                     {
@@ -323,11 +333,13 @@ export function BoardColumn({
                         title: String(new FormData(form).get('title')),
                       },
                     },
-                    renameBase.current,
+                    from && from.title !== column.title
+                      ? from.revision
+                      : revision,
                   )
                 ) {
                   // An edited field no longer follows the column's name.
-                  renameBase.current = undefined;
+                  renameFrom.current = null;
                   form.reset();
                 }
               }}
@@ -339,13 +351,21 @@ export function BoardColumn({
                 name="title"
                 defaultValue={column.title}
                 onInput={() => {
-                  renameBase.current ??= revision;
+                  renameFrom.current ??= { title: column.title, revision };
                 }}
                 required
                 pattern=".*\S.*"
                 maxLength={160}
               />
-              <button type="submit">{t('Save')}</button>
+              <button
+                type="submit"
+                aria-disabled={renaming}
+                title={
+                  renaming ? t('Waiting for server confirmation.') : undefined
+                }
+              >
+                {t('Save')}
+              </button>
             </form>
             <div className="flex flex-wrap gap-3">
               <button

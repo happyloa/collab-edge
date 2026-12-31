@@ -60,3 +60,16 @@ export function pageAlert(page: Page) {
     .getByRole('alert')
     .and(page.locator(':not(#__next-route-announcer__)'));
 }
+
+/** Arrow keys count only once dnd-kit has measured and listens for them. */
+export async function waitForKeyboardDrag(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() =>
+          // It starts to listen in a timer of its own, set before this one.
+          requestAnimationFrame(() => setTimeout(resolve)),
+        );
+      }),
+  );
+}

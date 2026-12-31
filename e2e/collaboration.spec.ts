@@ -1,4 +1,4 @@
-import { test, expect, isolatedContext } from './fixture';
+import { test, expect, isolatedContext, waitForKeyboardDrag } from './fixture';
 import type { Page } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import type { Snapshot } from '../src/realtime/protocol';
@@ -24,15 +24,6 @@ test('two people synchronize, resolve conflicts, reconnect, and share private fi
   let alicePoster: Buffer | undefined;
   let bobPoster: Buffer | undefined;
   let passed = false;
-  async function waitForKeyboardDrag(page: Page) {
-    // dnd-kit measures droppables in the frames after keyboard activation.
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-        }),
-    );
-  }
   for (const page of [alice, bob])
     page.on('pageerror', (error) => failures.push(error.message));
   async function register(page: Page, name: string) {

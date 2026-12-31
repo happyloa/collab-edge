@@ -7,6 +7,7 @@ import {
   type CommentEdit,
 } from '../components/board/comment-list';
 import type { Command, Snapshot } from '../src/realtime/protocol';
+import type { Pending } from '../src/realtime/socket-client';
 
 afterEach(cleanup);
 
@@ -31,12 +32,14 @@ function Harness({
   canModerate = false,
   readOnly = false,
   initialEdit = null,
+  pending,
   submit,
 }: {
   comments?: Snapshot['comments'];
   canModerate?: boolean;
   readOnly?: boolean;
   initialEdit?: CommentEdit | null;
+  pending?: Pending[];
   submit: (command: Command, base?: number) => Promise<boolean>;
 }) {
   const [edit, setEdit] = useState<CommentEdit | null>(initialEdit);
@@ -52,6 +55,7 @@ function Harness({
         canModerate={canModerate}
         readOnly={readOnly}
         busy={false}
+        pending={pending}
         revision={7}
         edit={edit}
         onEdit={setEdit}
@@ -92,6 +96,33 @@ it('offers editing only on the reader’s own comments and submits from the revi
   await vi.waitFor(() =>
     expect(screen.getByRole('button', { name: 'Edit comment' })).toHaveFocus(),
   );
+});
+
+it('waits for an own edit to be confirmed before changing the comment again', () => {
+  const submit = vi.fn().mockResolvedValue(true);
+  const own: Pending = {
+    state: 'pending',
+    mutation: {
+      clientMutationId: 'edit',
+      baseRevision: 6,
+      command: {
+        type: 'comment.update',
+        payload: { id: 'mine', body: 'My note' },
+      },
+    },
+  };
+  const { rerender } = render(<Harness submit={submit} pending={[own]} />);
+  const edit = screen.getByRole('button', { name: 'Edit comment' });
+  fireEvent.click(edit);
+  fireEvent.click(screen.getByRole('button', { name: 'Delete comment' }));
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Confirm delete comment' }),
+  ).not.toBeInTheDocument();
+  expect(edit).toHaveAttribute('title', 'Waiting for server confirmation.');
+  rerender(<Harness submit={submit} />);
+  fireEvent.click(edit);
+  expect(screen.getByRole('textbox', { name: 'Edit comment' })).toHaveFocus();
 });
 
 it('keeps the edit open when the change could not be queued and skips unchanged text', async () => {

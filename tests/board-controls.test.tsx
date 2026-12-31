@@ -17,24 +17,36 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const board = {
+  id: 'board',
+  workspaceId: 'workspace',
+  name: 'Project',
+  revision: 4,
+  nameRevision: 1,
+  archived: false,
+};
 it('archives a board that changed after its settings were opened', async () => {
   const mutate = vi.fn().mockResolvedValue(true);
   const close = vi.fn();
-  render(
+  const settings = (held: boolean) => (
     <BoardSettings
-      initial={{
-        id: 'board',
-        workspaceId: 'workspace',
-        name: 'Project',
-        revision: 4,
-        nameRevision: 1,
-        archived: false,
-      }}
+      initial={board}
+      current={{ ...board, revision: 6 }}
+      held={held}
       mutate={mutate}
       close={close}
-    />,
+    />
   );
+  const { rerender } = render(settings(true));
   fireEvent.click(screen.getByRole('button', { name: 'Archive board' }));
+  const confirm = screen.getByRole('button', { name: 'Confirm archive board' });
+  // The user's own unconfirmed change would refuse it as well.
+  fireEvent.click(confirm);
+  expect(confirm).toHaveAttribute('title', 'Waiting for server confirmation.');
+  rerender(settings(false));
+  // The second half of a double-click has not read the question.
+  fireEvent.click(confirm, { detail: 2 });
+  expect(mutate).not.toHaveBeenCalled();
   await act(async () =>
     fireEvent.click(
       screen.getByRole('button', { name: 'Confirm archive board' }),
@@ -45,6 +57,37 @@ it('archives a board that changed after its settings were opened', async () => {
     [{ type: 'board.archive', payload: { id: 'board' } }],
   ]);
   expect(close).toHaveBeenCalled();
+});
+
+it('renames a board from the current revision unless someone else renamed it', async () => {
+  const mutate = vi.fn().mockResolvedValue(false);
+  const settings = (current: typeof board, held = false) => (
+    <BoardSettings
+      initial={board}
+      current={current}
+      held={held}
+      mutate={mutate}
+      close={vi.fn()}
+    />
+  );
+  const { rerender } = render(settings(board, true));
+  const field = screen.getByLabelText<HTMLInputElement>('Board name');
+  fireEvent.change(field, { target: { value: 'Launch' } });
+  const save = () => act(async () => fireEvent.submit(field.form!));
+  await save();
+  expect(mutate).not.toHaveBeenCalled();
+  rerender(settings({ ...board, revision: 5 }));
+  await save();
+  rerender(settings({ ...board, name: 'Theirs', revision: 6 }));
+  await save();
+  const rename = {
+    type: 'board.rename',
+    payload: { id: 'board', title: 'Launch' },
+  };
+  expect(mutate.mock.calls).toEqual([
+    [rename, 5],
+    [rename, 4],
+  ]);
 });
 
 it('explains on a press why the board cannot be exported yet', () => {

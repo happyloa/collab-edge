@@ -229,7 +229,8 @@ h1 {
   .button.ghost {
     @apply border border-transparent bg-transparent px-3 font-medium text-foreground;
   }
-  .button.ghost[aria-expanded='true'] {
+  .button.ghost[aria-expanded='true'],
+  .button.ghost[aria-pressed='true'] {
     @apply border-control-border bg-surface-subtle;
   }
   .button.secondary {

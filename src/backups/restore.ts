@@ -151,6 +151,12 @@ export function restoreError(error: unknown): AppError {
     );
   if (/Board quota reached/.test(message))
     return new AppError(429, workspaceFull, 'USAGE_LIMIT');
+  if (/Global .* reached/.test(message))
+    return new AppError(
+      429,
+      'This site has no capacity left for restored boards, and waiting does not free any. Keep the backup.',
+      'USAGE_LIMIT',
+    );
   if (/(quota|budget|capacity|limit) reached/i.test(message))
     return new AppError(
       429,

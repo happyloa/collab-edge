@@ -43,53 +43,24 @@ export function Home({ signedIn }: { signedIn: boolean }) {
     motion.add(
       '(prefers-reduced-motion: no-preference)',
       () => {
-        gsap.fromTo(
-          '[data-preview]',
-          { opacity: 0, y: 12 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.45,
-            ease: 'power3.out',
-            immediateRender: false,
-            clearProps: 'all',
-            scrollTrigger: {
-              trigger: '[data-preview]',
-              start: 'top 88%',
-              once: true,
-            },
-          },
-        );
-        gsap.from('[data-flow-step]', {
-          y: 12,
-          opacity: 0,
-          duration: 0.4,
-          stagger: 0.06,
-          clearProps: 'all',
-          scrollTrigger: {
-            trigger: '[data-flow]',
-            start: 'top 85%',
-            once: true,
-          },
-        });
-        gsap.fromTo(
-          '[data-feature]',
-          { opacity: 0, y: 12 },
-          {
-            opacity: 1,
-            y: 0,
-            stagger: 0.06,
+        const reveal = (section: string, targets: string) => {
+          const trigger = homeRef.current?.querySelector(section);
+          // Hiding what is already on screen would make it flash.
+          if (!trigger || trigger.getBoundingClientRect().top < innerHeight)
+            return;
+          gsap.from(targets, {
+            opacity: 0,
+            y: 12,
             duration: 0.4,
-            ease: 'power2.out',
-            immediateRender: false,
+            stagger: 0.06,
+            ease: 'power3.out',
             clearProps: 'all',
-            scrollTrigger: {
-              trigger: '[data-features]',
-              start: 'top 88%',
-              once: true,
-            },
-          },
-        );
+            scrollTrigger: { trigger, start: 'top 88%', once: true },
+          });
+        };
+        reveal('[data-preview]', '[data-preview]');
+        reveal('[data-flow]', '[data-flow-step]');
+        reveal('[data-features]', '[data-feature]');
       },
       homeRef,
     );
