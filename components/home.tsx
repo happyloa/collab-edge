@@ -43,21 +43,6 @@ export function Home({ signedIn }: { signedIn: boolean }) {
     motion.add(
       '(prefers-reduced-motion: no-preference)',
       () => {
-        gsap.from('[data-hero-enter]', {
-          opacity: 0,
-          y: 10,
-          duration: 0.45,
-          stagger: 0.05,
-          ease: 'power3.out',
-          clearProps: 'all',
-        });
-        gsap.from('[data-hero-visual]', {
-          opacity: 0,
-          duration: 0.45,
-          delay: 0.15,
-          ease: 'power3.out',
-          clearProps: 'opacity',
-        });
         gsap.fromTo(
           '[data-preview]',
           { opacity: 0, y: 12 },
@@ -110,6 +95,10 @@ export function Home({ signedIn }: { signedIn: boolean }) {
     );
 
     return () => motion.revert();
+  }, []);
+  useEffect(() => {
+    // Translated text has another height, which moves every trigger below it.
+    ScrollTrigger.refresh();
   }, [locale]);
 
   return (
@@ -157,24 +146,21 @@ export function Home({ signedIn }: { signedIn: boolean }) {
             <h1
               className={`font-semibold tracking-tight text-balance ${locale === 'zh-TW' ? 'text-[clamp(2rem,9vw,3.75rem)] leading-[1.2] sm:text-6xl' : 'text-5xl leading-[1.05] sm:text-6xl xl:text-[5.25rem]'}`}
             >
-              <span className="block" data-hero-enter>
+              <span className="motion-reveal block">
                 {t('Realtime kanban')}
               </span>
-              <span className="block" data-hero-enter>
+              <span className="motion-reveal motion-delay-1 block">
                 <span className="home-headline-accent">
                   {t('that keeps your draft when edits collide.')}
                 </span>
               </span>
             </h1>
-            <p
-              className="mt-7 max-w-xl text-lg leading-relaxed text-muted"
-              data-hero-enter
-            >
+            <p className="motion-reveal motion-delay-1 mt-7 max-w-xl text-lg leading-relaxed text-muted">
               {t(
                 'Runs on Cloudflare Workers. Cards, comments, assignees, filters, archives and backup restore, with recovery from disconnects.',
               )}
             </p>
-            <div className="mt-9 flex flex-wrap gap-3" data-hero-enter>
+            <div className="motion-reveal motion-delay-2 mt-9 flex flex-wrap gap-3">
               <a
                 href="https://happyloa.github.io/collab-edge/"
                 className="button"
@@ -189,14 +175,13 @@ export function Home({ signedIn }: { signedIn: boolean }) {
             </div>
             <a
               href="https://github.com/happyloa/collab-edge/blob/main/docs/architecture.md"
-              className="mt-5 inline-flex items-center gap-2 border-b border-primary/40 pb-1 text-sm text-primary"
-              data-hero-enter
+              className="motion-reveal motion-delay-3 mt-5 inline-flex items-center gap-2 border-b border-primary/40 pb-1 text-sm text-primary"
             >
               {t('Source and architecture')}
               <ArrowUpRight size={16} />
             </a>
             {!signedIn && (
-              <div data-hero-enter>
+              <div className="motion-reveal motion-delay-3">
                 <p className="mt-8 max-w-lg text-xs leading-relaxed text-muted">
                   {t(
                     'The private app requires authorized Cloudflare Access. The public playground needs no sign-in.',
@@ -212,7 +197,7 @@ export function Home({ signedIn }: { signedIn: boolean }) {
               </div>
             )}
           </div>
-          <div className="relative min-w-0" data-hero-visual>
+          <div className="motion-reveal motion-delay-3 relative min-w-0">
             <CollaborationStory />
           </div>
         </section>
@@ -235,7 +220,7 @@ export function Home({ signedIn }: { signedIn: boolean }) {
               <ArrowUpRight size={16} />
             </a>
           </div>
-          <div className="home-flow grid gap-0 md:grid-cols-3">
+          <div className="grid gap-0 md:grid-cols-3">
             {[
               [
                 '01',

@@ -44,7 +44,7 @@ test('workspace forms serialize submissions, retain failed inputs and reset cont
     name: 'Create workspace',
     exact: true,
   });
-  await create.click();
+  await name.press('Enter');
   await expect(create).toBeDisabled();
   await create.evaluate((button) => {
     (button as HTMLButtonElement).form!.dispatchEvent(
@@ -59,11 +59,14 @@ test('workspace forms serialize submissions, retain failed inputs and reset cont
   );
   await expect(name).toHaveValue('Workspace A');
   await expect(create).toBeEnabled();
+  // Disabling the page during the request took focus from the field.
+  await expect(name).toBeFocused();
   await page.unroute('**/api/workspaces');
-  await create.click();
+  await page.keyboard.press('Enter');
   await expect(
     page.getByRole('heading', { name: 'Workspace A', exact: true }),
   ).toBeVisible();
+  await expect(name).toBeFocused();
   await name.fill('Workspace B');
   await create.click();
   await expect(
@@ -91,7 +94,7 @@ test('workspace forms serialize submissions, retain failed inputs and reset cont
   expect(duplicateKeys).toEqual([]);
 });
 
-test('returning from a board shows its new name and archived state', async ({
+test('returning from a board shows its own workspace, new name and archived state', async ({
   page,
 }) => {
   await page.goto('/register');
@@ -106,10 +109,12 @@ test('returning from a board shows its new name and archived state', async ({
     .getByRole('button', { name: 'Create account', exact: true })
     .click();
   await expect(page).toHaveURL(/\/workspaces$/);
-  await page
-    .getByLabel('New workspace', { exact: true })
-    .fill('Returning workspace');
-  await page.getByRole('button', { name: 'Create workspace' }).click();
+  const workspace = page.getByRole('main').getByRole('heading', { level: 1 });
+  for (const name of ['First workspace', 'Returning workspace']) {
+    await page.getByLabel('New workspace', { exact: true }).fill(name);
+    await page.getByRole('button', { name: 'Create workspace' }).click();
+    await expect(workspace).toHaveText(name);
+  }
   await page.getByLabel('New board', { exact: true }).fill('Before');
   await page.getByRole('button', { name: 'Create board' }).click();
   await page.getByRole('link', { name: /Before/ }).click();
@@ -129,6 +134,17 @@ test('returning from a board shows its new name and archived state', async ({
   await page.getByRole('link', { name: 'Workspace', exact: true }).click();
   await expect(page.getByText('No boards yet.')).toBeVisible();
   await expect(page.getByRole('link', { name: /Renamed/ })).toHaveCount(0);
+  await expect(workspace).toHaveText('Returning workspace');
+  await page.getByRole('button', { name: 'First workspace' }).click();
+  await page.reload();
+  await expect(workspace).toHaveText('First workspace');
+  // Back restores the page as the server sent it, for the first workspace.
+  await page.getByRole('button', { name: 'Returning workspace' }).click();
+  await page.getByLabel('Show archived boards').check();
+  await page.getByRole('link', { name: /Renamed/ }).click();
+  await expect(page.getByText('This board is archived.')).toBeVisible();
+  await page.goBack();
+  await expect(workspace).toHaveText('Returning workspace');
 });
 
 test('a workspace created before the list first loads still appears', async ({

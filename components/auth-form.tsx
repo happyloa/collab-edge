@@ -66,6 +66,7 @@ export function AuthForm({
               required
               pattern=".*\S.*"
               maxLength={80}
+              aria-invalid={!!errors.name}
               {...register('name')}
             />
             {errors.name && (
@@ -81,6 +82,7 @@ export function AuthForm({
             disabled={!hydrated}
             type="email"
             autoComplete="email"
+            aria-invalid={!!errors.email}
             {...register('email')}
           />
           {registerMode && (
@@ -102,10 +104,14 @@ export function AuthForm({
             disabled={!hydrated}
             id="account-password"
             autoComplete={registerMode ? 'new-password' : 'current-password'}
+            aria-invalid={!!errors.password}
+            aria-describedby={
+              errors.password ? 'account-password-error' : undefined
+            }
             {...register('password')}
           />
           {errors.password && (
-            <span className="text-destructive">
+            <span id="account-password-error" className="text-destructive">
               {t(errors.password.message ?? 'Use at least 12 characters')}
             </span>
           )}

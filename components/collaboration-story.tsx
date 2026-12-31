@@ -14,10 +14,11 @@ const scenarios = [
 type Scenario = (typeof scenarios)[number]['id'];
 
 export function CollaborationStory() {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const ready = useHydrated();
   const [scenario, setScenario] = useState<Scenario>('sync');
   const root = useRef<HTMLElement>(null);
+  const shown = useRef(scenario);
   const conflict = scenario === 'conflict';
   const revision = scenario === 'sync' ? 41 : 42;
   const explanation = {
@@ -29,6 +30,9 @@ export function CollaborationStory() {
   }[scenario];
 
   useEffect(() => {
+    // The first scenario is already on screen, so only a later choice moves.
+    if (shown.current === scenario) return;
+    shown.current = scenario;
     const motion = gsap.matchMedia();
     motion.add(
       '(prefers-reduced-motion: no-preference)',
@@ -45,13 +49,13 @@ export function CollaborationStory() {
       root,
     );
     return () => motion.revert();
-  }, [scenario, locale]);
+  }, [scenario]);
 
   return (
     <section
       ref={root}
       aria-label={t('How collaboration works')}
-      className="story-artifact relative min-w-0 overflow-hidden rounded-3xl border border-border bg-surface p-5 shadow-float sm:p-7"
+      className="relative min-w-0 overflow-hidden rounded-3xl border border-border bg-surface p-5 shadow-float sm:p-7"
     >
       <div className="mb-7 flex items-center justify-between gap-3">
         <span className="eyebrow">{t('TWO VIEWS. ONE BOARD.')}</span>

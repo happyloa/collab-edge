@@ -68,7 +68,7 @@ export function Members({
                   </select>
                   <button
                     type="button"
-                    className={`text-left text-xs wrap-anywhere text-destructive ${confirmRemove === member.userId ? 'font-semibold' : ''}`}
+                    className={`min-h-11 px-2 text-left text-xs wrap-anywhere text-destructive ${confirmRemove === member.userId ? 'font-semibold' : ''}`}
                     onClick={() => {
                       if (confirmRemove !== member.userId) {
                         setConfirmRemove(member.userId);
@@ -90,7 +90,7 @@ export function Members({
                   {confirmRemove === member.userId && (
                     <button
                       type="button"
-                      className="text-xs"
+                      className="min-h-11 px-2 text-xs"
                       onClick={(event) => {
                         focusConfirmButton(event.currentTarget);
                         setConfirmRemove(null);

@@ -203,7 +203,6 @@ export const zh = {
   'Interactive demo': '互動展示',
   'A public playground. Changes stay in this tab and reset on reload. No account or server connection.':
     '公開體驗空間。修改只保留在目前分頁，重新載入就會重設，不需要帳號或伺服器連線。',
-  'View source': '查看原始碼',
   'Two-browser test walkthrough': '雙瀏覽器測試導覽',
   'Watch real two-browser test': '觀看真實雙瀏覽器測試',
   'Recorded local collaboration': '本機即時協作實錄',
@@ -223,6 +222,8 @@ export const zh = {
   'A teammate changed the title. Your draft is preserved below.':
     '隊友已修改標題。你的草稿已保留在下方。',
   'Simulate teammate edit': '模擬隊友修改',
+  'Bob changed the title to “{title}”. Save your own title to see the conflict.':
+    'Bob 已將標題改為「{title}」。儲存你修改的標題，就會看到衝突。',
   'Check the title and date before saving.': '請確認標題與日期後再儲存。',
   'Show archived boards': '顯示已封存看板',
   'Restore board': '還原看板',
@@ -254,7 +255,6 @@ export const zh = {
   'card.restore': '還原卡片',
   BETA: '測試版',
   'Sign in': '登入',
-  'in a': '從',
   'Open workspace': '開啟工作區',
   'Product preview': '產品預覽',
   'Acme Product Team /': 'Acme 產品團隊 /',
@@ -270,8 +270,6 @@ export const zh = {
   'Refine the mobile navigation': '改善手機版導覽',
   'Review keyboard accessibility': '檢查鍵盤無障礙操作',
   'Approve the visual direction': '確認視覺方向',
-  Design: '設計',
-  Product: '產品',
   'Your name': '你的姓名',
   'Email address': '電子郵件',
   Password: '密碼',

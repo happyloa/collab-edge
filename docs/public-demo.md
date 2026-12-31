@@ -2,7 +2,7 @@
 
 [Open the demo](https://happyloa.github.io/collab-edge/). This static Vite/React build is separate from the private Workers application. GitHub Pages serves it from `/collab-edge/`; no Cloudflare resource or Access bypass is added.
 
-The demo supports editing, moving, assigning, dating, filtering, archiving and restoring sample cards. The simulated teammate edit uses the same pure mutation/conflict and event reducer functions as the application. Saving submits only the fields changed in the form, so edits to different fields merge. The draft deliberately holds an older revision, so a save that changes the same field as the teammate preserves the user's input and offers an explicit retry. It is a single-tab simulation, not a WebSocket session or proof of live multi-user behavior.
+The demo supports editing, moving, assigning, dating, filtering, archiving and restoring sample cards. The simulated teammate edit uses the same pure mutation/conflict and event reducer functions as the application. Saving submits only the fields changed in the form, so edits to different fields merge. The draft deliberately holds an older revision, so a save that changes the same field as the teammate preserves the user's input and offers an explicit retry. The dialog names the teammate's new title, since the board behind it is hidden. It is a single-tab simulation, not a WebSocket session or proof of live multi-user behavior.
 
 For actual two-browser WebSocket behavior, follow the [realtime collaboration walkthrough](realtime-walkthrough.md), which links the local workerd scenario, test results and production verification boundary.
 

@@ -1,13 +1,14 @@
 'use client';
 import { useI18n, LanguageSelect } from '../ui/i18n';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, ArrowUpRight, LogOut } from 'lucide-react';
 import { api } from '../ui/providers';
 import { ThemeToggle } from '../ui/theme';
 import { BrandMark } from '../ui/brand-mark';
-import { asError } from '../../src/lib/api-client';
+import { ApiError, asError } from '../../src/lib/api-client';
 import { ApiErrorNotice } from '../ui/api-error-notice';
 import { useHydrated } from '../ui/use-hydrated';
 import { Usage } from './usage';
@@ -20,13 +21,34 @@ export function Dashboard() {
   const ready = useHydrated();
 
   const client = useQueryClient();
-  const [selected, setSelected] = useState('');
+  // Kept in the address, so a reload, the browser's Back button and the links on
+  // a board all return to the same workspace.
+  const selected = useSearchParams().get('workspace');
   const [error, setError] = useState<Error | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const logoutPending = useRef(false);
   const [signingOut, setSigningOut] = useState(false);
+  const notice = useRef<HTMLDivElement>(null);
+  const lastFocus = useRef<Element | null>(null);
+  useEffect(() => {
+    if (busy || signingOut) return;
+    // Disabling the page while a request runs takes focus from the control that
+    // sent it. A failure scrolls to its notice instead, so leave the page there.
+    const control = lastFocus.current;
+    lastFocus.current = null;
+    if (
+      control instanceof HTMLElement &&
+      control.isConnected &&
+      document.activeElement === document.body
+    )
+      control.focus({ preventScroll: true });
+  }, [busy, signingOut]);
+  useEffect(() => {
+    // Most forms sit below the notice, on a phone by several screens.
+    if (error) notice.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
   const session = useQuery({
     queryKey: ['auth', 'session'],
     queryFn: ({ signal }) => api<SessionState>('/api/auth/session', { signal }),
@@ -49,20 +71,39 @@ export function Dashboard() {
     // list on every visit and workspace switch.
     staleTime: 0,
   });
+  function select(workspaceId?: string) {
+    history.replaceState(
+      null,
+      '',
+      workspaceId ? `/workspaces?workspace=${workspaceId}` : '/workspaces',
+    );
+  }
+  async function refresh() {
+    // Invalidating a list that is still loading for the first time only
+    // awaits that request, which may predate this change.
+    await client.cancelQueries({ queryKey: ['workspaces'] });
+    // The list first: it drops a workspace that was just left, whose details
+    // the server now refuses.
+    await client.invalidateQueries({ queryKey: ['workspaces'] });
+    await client.invalidateQueries({ queryKey: ['workspace'] });
+  }
   async function run(fn: () => Promise<unknown>) {
     if (!ready || pending.current || logoutPending.current) return;
     pending.current = true;
+    lastFocus.current = document.activeElement;
     setBusy(true);
     try {
       setError(null);
       await fn();
-      // Invalidating a list that is still loading for the first time only
-      // awaits that request, which may predate this change.
-      await client.cancelQueries({ queryKey: ['workspaces'] });
-      await client.invalidateQueries({ queryKey: ['workspace'] });
-      await client.invalidateQueries({ queryKey: ['workspaces'] });
+      await refresh();
     } catch (e) {
       setError(asError(e));
+      // The change may be saved even though its answer was lost.
+      if (
+        e instanceof ApiError &&
+        (e.code === 'NETWORK_ERROR' || e.status >= 500)
+      )
+        await refresh();
     } finally {
       pending.current = false;
       setBusy(false);
@@ -77,6 +118,7 @@ export function Dashboard() {
   async function signOut() {
     if (!ready || logoutPending.current || pending.current) return;
     logoutPending.current = true;
+    lastFocus.current = document.activeElement;
     setSigningOut(true);
     setError(null);
     try {
@@ -127,7 +169,10 @@ export function Dashboard() {
                   key={w.id}
                   className={`flex min-h-11 w-full items-center gap-3 rounded-lg p-3 text-left text-sm wrap-anywhere ${w.id === id ? 'bg-surface-subtle font-semibold text-foreground' : 'text-muted hover:bg-surface-subtle'}`}
                   aria-pressed={w.id === id}
-                  onClick={() => setSelected(w.id)}
+                  onClick={() => {
+                    setError(null);
+                    select(w.id);
+                  }}
                 >
                   {w.name}
                 </button>
@@ -144,7 +189,7 @@ export function Dashboard() {
                     method: 'POST',
                     body: JSON.stringify({ name }),
                   });
-                  setSelected(result.id);
+                  select(result.id);
                   form.reset();
                 });
               }}
@@ -209,18 +254,29 @@ export function Dashboard() {
                   </button>
                 </div>
               )}
-            <ApiErrorNotice
-              error={error || list.error || detail.error || session.error}
-              className="mb-6"
-              onRetry={() => {
-                setError(null);
-                void client.invalidateQueries({
-                  queryKey: ['auth', 'session'],
-                });
-                void client.invalidateQueries({ queryKey: ['workspaces'] });
-                void client.invalidateQueries({ queryKey: ['workspace'] });
-              }}
-            />
+            <div ref={notice} className="scroll-mt-6">
+              <ApiErrorNotice
+                error={error || list.error || detail.error || session.error}
+                className="mb-6"
+                // A failed action is repeated with its own button, which still
+                // has the input. Only reading the page again happens here.
+                onRetry={
+                  error
+                    ? undefined
+                    : () => {
+                        void client.invalidateQueries({
+                          queryKey: ['auth', 'session'],
+                        });
+                        void client.invalidateQueries({
+                          queryKey: ['workspaces'],
+                        });
+                        void client.invalidateQueries({
+                          queryKey: ['workspace'],
+                        });
+                      }
+                }
+              />
+            </div>
             {(list.isPending || (id && detail.isPending)) && (
               <div role="status" className="max-w-xs text-sm text-muted">
                 <div className="loading-bar mb-3" aria-hidden="true" />
@@ -344,7 +400,7 @@ export function Dashboard() {
                     currentUserId={session.data?.user?.id}
                     run={run}
                     action={action}
-                    onLeave={() => setSelected('')}
+                    onLeave={() => select()}
                   />
                   {detail.data.role === 'OWNER' && (
                     <Usage

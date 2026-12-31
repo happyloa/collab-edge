@@ -104,7 +104,12 @@ test('public demo preserves conflicts, restores cards and never calls an API', a
     .getByRole('button', { name: 'Write the launch story', exact: true })
     .click();
   await page.getByLabel('Title', { exact: true }).fill('My preserved draft');
+  const teammateEdit = page.getByRole('dialog').getByRole('status');
+  await expect(teammateEdit).toBeEmpty();
   await page.getByRole('button', { name: 'Simulate teammate edit' }).click();
+  await expect(teammateEdit).toContainText(
+    'Bob changed the title to “Bob · 1”.',
+  );
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('alert')).toContainText(
     'Your draft is preserved',

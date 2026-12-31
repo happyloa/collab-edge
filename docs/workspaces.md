@@ -6,7 +6,9 @@
 
 The shared demo workspace cannot be left: nobody can sign in as its owner to invite a demo identity back. The server refuses the request, and the detail response reports `canLeave: false` so the screen hides the button. A demo sign-in also puts back an Alice or Bob membership that was lost before this rule existed.
 
-Each workspace action sets a synchronous pending guard before sending, and controls stay disabled until the request and the query refresh finish; sign-out also waits for it. Failed requests keep their inputs and require an explicit retry. Forms reset when the selected workspace changes, creating an active board clears the archive filter, and a workspace that is no longer accessible falls back to one from the refreshed list. Server authorization, password checks, transaction guards and quotas remain authoritative.
+The selected workspace is kept in the address as `?workspace=<id>`, so a reload, the browser's Back button and the links on a board return to it. Selecting, creating or leaving a workspace replaces the address without a navigation. An unknown id falls back to the first workspace in the list; being sent to sign in drops the id.
+
+Each workspace action sets a synchronous pending guard before sending, and controls stay disabled until the request and the query refresh finish; sign-out also waits for it. Keyboard focus then returns to the control that sent the request, if it is still there. Failed requests keep their inputs, scroll the error into view and are retried with the same button that sent them; **Try again** appears only for a page that failed to load. After a lost connection or a server error the lists are read again, because the change may have been saved. Forms reset when the selected workspace changes, creating an active board clears the archive filter, and a workspace that is no longer accessible falls back to one from the refreshed list. Server authorization, password checks, transaction guards and quotas remain authoritative.
 
 ## Capacity
 
@@ -20,4 +22,4 @@ The panel shows application capacity, not Cloudflare usage or remaining free-pla
 
 ## Verification
 
-Workers tests cover archived counts, exhausted card and comment quotas, ownership and role changes, and isolation from other workspaces. React and Chromium scenarios cover the submission guard, retained inputs after failure, workspace switching, new-board visibility, on-demand capacity reads and duplicate React keys.
+Workers tests cover archived counts, exhausted card and comment quotas, ownership and role changes, and isolation from other workspaces. React and Chromium scenarios cover the submission guard, retained inputs and focus after failure, workspace switching and the address, new-board visibility, on-demand capacity reads and duplicate React keys.

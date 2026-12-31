@@ -62,7 +62,7 @@ export function LanguageSelect() {
     <div
       role="radiogroup"
       aria-label="Language / 語言"
-      className="language-switch inline-flex shrink-0 rounded-md border border-control-border p-0.5"
+      className="inline-flex shrink-0 rounded-md border border-control-border p-0.5"
     >
       {languages.map((language) => (
         <label key={language.value} className="relative">
