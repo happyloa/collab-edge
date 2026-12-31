@@ -94,13 +94,8 @@ export function commitStatements(
         patch.columns.map((col) => col.id),
       ),
     );
-  if (mutation.command.type === 'card.move' && patch.cards?.length) {
+  if (patch.movedCards?.length) {
     // One statement keeps large reorders below the Workers Free D1 query cap.
-    const positions = patch.cards.map(({ id, columnId, position }) => ({
-      id,
-      columnId,
-      position,
-    }));
     statements.push(
       db
         .prepare(
@@ -116,7 +111,7 @@ export function commitStatements(
               updated_revision = ?
           WHERE board_id = ? AND id IN (SELECT id FROM moved)`,
         )
-        .bind(JSON.stringify(positions), event.revision, boardId),
+        .bind(JSON.stringify(patch.movedCards), event.revision, boardId),
     );
   } else {
     for (const card of patch.cards ?? [])

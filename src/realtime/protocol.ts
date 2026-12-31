@@ -163,6 +163,18 @@ export const patchSchema = z.object({
     .optional(),
   columns: z.array(columnSchema).optional(),
   cards: z.array(cardSchema).optional(),
+  // Moves renumber whole columns, so they carry placements, not card contents.
+  // Events stored before this field existed list the moved cards in `cards`.
+  movedCards: z
+    .array(
+      cardSchema.pick({
+        id: true,
+        columnId: true,
+        position: true,
+        updatedRevision: true,
+      }),
+    )
+    .optional(),
   comments: z.array(commentSchema).optional(),
   removedColumns: z.array(id).optional(),
   removedComments: z.array(id).optional(),

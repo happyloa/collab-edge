@@ -12,6 +12,7 @@ import {
   type ServerMessage,
   type Command,
 } from '../src/realtime/protocol';
+import { applyEvent, byPosition } from '../src/realtime/board-reducer';
 import { LIMITS } from '../src/lib/limits';
 import { USAGE_LIMIT_MESSAGE } from '../src/lib/errors';
 beforeEach(async () => {
@@ -303,6 +304,64 @@ it('reorders a full column in one transactional D1 update', async () => {
       ...ids.slice(0, 119),
     ]);
     expect((await f.stub.snapshot(f.boardId, f.userId)).board.revision).toBe(1);
+  } finally {
+    f.ws.close();
+  }
+});
+it('stores moves without card contents and replays both move formats', async () => {
+  const f = await fixture();
+  const ids = Array.from({ length: 3 }, () => crypto.randomUUID());
+  try {
+    await env.DB.prepare(
+      `INSERT INTO cards(id,board_id,column_id,title,description,position,archived,updated_revision,title_revision,description_revision)
+       SELECT value, ?, ?, 'Long card', ?, CAST(key AS INTEGER), 0, 0, 0, 0
+       FROM json_each(?)`,
+    )
+      .bind(f.boardId, f.columnId, '說明'.repeat(2000), JSON.stringify(ids))
+      .run();
+    f.mutate({
+      type: 'board.rename',
+      payload: { id: f.boardId, title: 'Before the move' },
+    });
+    await f.next('event');
+    const before = await f.stub.snapshot(f.boardId, f.userId);
+    f.mutate(
+      {
+        type: 'card.move',
+        payload: { id: ids[2], columnId: f.columnId, beforeId: ids[0] },
+      },
+      1,
+    );
+    await f.next('event');
+    const after = await f.stub.snapshot(f.boardId, f.userId);
+    expect([...after.cards].sort(byPosition).map((card) => card.id)).toEqual([
+      ids[2],
+      ids[0],
+      ids[1],
+    ]);
+    const stored = await env.DB.prepare(
+      'SELECT length(CAST(payload AS BLOB)) AS bytes FROM board_events WHERE board_id=? AND revision=2',
+    )
+      .bind(f.boardId)
+      .first<{ bytes: number }>();
+    expect(stored!.bytes).toBeLessThan(1000);
+    const replayed = async () => {
+      f.ws.send(JSON.stringify({ type: 'resync', lastSeenRevision: 1 }));
+      const message = await f.next('event');
+      if (message.type !== 'event') throw new Error('Expected an event');
+      return applyEvent(before, message.event);
+    };
+    expect(await replayed()).toEqual(after);
+    // Events stored before moves were slimmed down carry complete cards.
+    await env.DB.prepare(
+      'UPDATE board_events SET payload=? WHERE board_id=? AND revision=2',
+    )
+      .bind(
+        JSON.stringify({ columns: [], cards: after.cards, comments: [] }),
+        f.boardId,
+      )
+      .run();
+    expect(await replayed()).toEqual(after);
   } finally {
     f.ws.close();
   }

@@ -7,7 +7,11 @@ import {
   byPosition,
   ordered,
 } from '../src/realtime/board-reducer';
-import { clientMessage, type Snapshot } from '../src/realtime/protocol';
+import {
+  clientMessage,
+  eventSchema,
+  type Snapshot,
+} from '../src/realtime/protocol';
 import { matchesCard } from '../src/realtime/card-filters';
 const boardId = crypto.randomUUID(),
   columnId = crypto.randomUUID(),
@@ -291,6 +295,51 @@ describe('security and synchronization', () => {
       { id: 'b', position: 0 },
       { id: 'a', position: 1 },
     ]);
+  });
+  it('sends placements only for a move and still applies older move events', () => {
+    const cards = Array.from({ length: 30 }, (_, position) => ({
+      ...state.cards[0],
+      id: crypto.randomUUID(),
+      description: '說明'.repeat(250),
+      position,
+    }));
+    const full = { ...state, cards };
+    const mutation = {
+      clientMutationId: crypto.randomUUID(),
+      baseRevision: 2,
+      command: {
+        type: 'card.move' as const,
+        payload: { id: cards[29].id, columnId, beforeId: cards[0].id },
+      },
+    };
+    const payload = prepareMutation(full, mutation, actorId);
+    expect(payload.cards).toBeUndefined();
+    expect(payload.movedCards).toHaveLength(30);
+    expect(JSON.stringify(payload).length).toBeLessThan(30 * 200);
+    const event = {
+      boardId,
+      revision: 3,
+      eventId: crypto.randomUUID(),
+      clientMutationId: mutation.clientMutationId,
+      actorId,
+      type: 'card.move',
+      payload,
+      createdAt: new Date().toISOString(),
+    };
+    const moved = applyEvent(full, event);
+    expect([...moved.cards].sort(byPosition)).toEqual(
+      [cards[29], ...cards.slice(0, 29)].map((card, position) => ({
+        ...card,
+        position,
+        updatedRevision: 3,
+      })),
+    );
+    // Events stored before moves were slimmed down carry complete cards.
+    const older = eventSchema.parse({
+      ...event,
+      payload: { columns: [], cards: moved.cards, comments: [] },
+    });
+    expect(applyEvent(full, older)).toEqual(moved);
   });
   it('places new cards and columns after the highest position', () => {
     // A card moved out of the column leaves a gap; counting the remaining
