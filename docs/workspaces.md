@@ -12,6 +12,8 @@ Each workspace action sets a synchronous pending guard before sending, and contr
 
 Owners can open **Capacity and limits** on the workspace screen. It shows members and boards (including archived ones) and, per board, columns, retained and archived cards, comments, the busiest card's comment count and accepted changes. The counters use the same limits as the server: archived data keeps counting, and each board has a lifetime cap of 5,000 accepted changes, separate from the shared daily mutation budget.
 
+An account can own 3 workspaces, and a workspace holds 10 members (the owner included) and 5 boards (archived ones included). A request beyond one of these caps is refused with a message that names it, because waiting does not free capacity. The general "try again later" message is reserved for the budgets shared by the whole site.
+
 `GET /api/workspaces/:workspaceId/usage` requires a session plus both canonical ownership and an OWNER membership, authorized inside one D1 batch. It returns indexed SQL aggregates only (no descriptions or comments), is read when the panel opens, and is not polled or retried automatically.
 
 The panel shows application capacity, not Cloudflare usage or remaining free-plan allowances; shared site budgets can reject a change even when the workspace has room (see [security](security.md)). It does not delete data or reset quotas. Owners can clear old activity details with [event retention](event-retention.md) or [restore a JSON backup into a new board](board-backups.md); neither resets lifetime counters.

@@ -34,6 +34,7 @@ export const GET = route(async (request) => {
     }),
     429,
     'Daily attachment operation limit reached',
+    'USAGE_LIMIT',
   );
   const object = await env.ATTACHMENTS.get(item.object_key);
   assert(object, 404, 'File unavailable');

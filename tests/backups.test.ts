@@ -9,6 +9,7 @@ import {
 import {
   prepareRestore,
   restoreChunks,
+  restoreRowSchema,
   verifyProof,
   leafHash,
 } from '../src/backups/transfer';
@@ -21,6 +22,8 @@ import {
   restoreStatus,
 } from '../src/backups/restore';
 import { createSession } from '../src/auth/session';
+import { translateError } from '../src/i18n/errors';
+import { LIMITS } from '../src/lib/limits';
 import { loadSnapshot } from '../src/db/queries/snapshot';
 import type { Snapshot } from '../src/realtime/protocol';
 import {
@@ -243,6 +246,24 @@ it('validates versioned checksums, legacy exports, relationships and immutable t
         },
       }),
     ).rejects.toThrow();
+  // An empty name would pass an imported comment off as the owner's own, while
+  // a blank one from an older export still shows as an unverified author.
+  const imported = (importedAuthorName: string) => ({
+    ...legacy.snapshot.comments[0],
+    importedAuthorName,
+  });
+  const fileWith = (comment: ReturnType<typeof imported>) =>
+    parseBoardBackup({
+      ...legacy,
+      format: 'collabedge.board.v1',
+      snapshot: { ...legacy.snapshot, comments: [comment] },
+    });
+  await expect(fileWith(imported(''))).rejects.toThrow();
+  await fileWith(imported(' '));
+  expect(
+    restoreRowSchema.safeParse({ kind: 'comment', payload: imported('') })
+      .success,
+  ).toBe(false);
   await expect(
     parseBoardBackup({ ...backup, password: 'Never accepted' }),
   ).rejects.toThrow();
@@ -588,6 +609,51 @@ it('keeps incomplete uploads private and rolls back the whole copy when quotas o
   expect((await completeRestore(env.DB, jobId, target.owner)).state).toBe(
     'complete',
   );
+});
+
+it('refuses a restore into a full workspace before any upload and names the cap', async () => {
+  const { target, transfer, input, jobId } = await prepared();
+  const fill = (count: number) =>
+    env.DB.batch(
+      Array.from({ length: count }, () =>
+        env.DB.prepare(
+          'INSERT INTO boards(id,workspace_id,name,archived) VALUES(?,?,?,1)',
+        ).bind(crypto.randomUUID(), target.workspaceId, 'Archived'),
+      ),
+    );
+  const full = {
+    status: 429,
+    code: 'USAGE_LIMIT',
+    message:
+      'This workspace already has the maximum of 5 boards, including archived ones. Restore into another workspace.',
+  };
+  await fill(LIMITS.boardsPerWorkspace - 1);
+  await startRestore(env.DB, target.workspaceId, target.owner, input);
+  await stageRestore(env.DB, jobId, target.owner, transfer.items);
+  // The last slot can still be taken while a restore is uploading.
+  await fill(1);
+  await expect(
+    completeRestore(env.DB, jobId, target.owner),
+  ).rejects.toMatchObject(full);
+  // An existing job is still found, so it can be cancelled.
+  expect(
+    await startRestore(env.DB, target.workspaceId, target.owner, input),
+  ).toMatchObject({ id: jobId, state: 'uploading' });
+  await cancelRestore(env.DB, jobId, target.owner);
+  await cleanRestore(env.DB, jobId, target.owner);
+  const secondId = crypto.randomUUID();
+  await expect(
+    startRestore(env.DB, target.workspaceId, target.owner, {
+      ...input,
+      jobId: secondId,
+    }),
+  ).rejects.toMatchObject(full);
+  expect(
+    await env.DB.prepare('SELECT 1 FROM board_restore_jobs WHERE id=?')
+      .bind(secondId)
+      .first(),
+  ).toBeNull();
+  expect(translateError('zh-TW', full.message)).toContain('已達上限（5 個');
 });
 
 it('bounds UTF-8 chunks, staging storage, expiry and global pending work', async () => {

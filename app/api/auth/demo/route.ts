@@ -26,6 +26,7 @@ export const POST = route(async (request) => {
     }),
     429,
     'Daily demo session quota reached',
+    'USAGE_LIMIT',
   );
   await seedDemo(env.DB);
   return Response.json(

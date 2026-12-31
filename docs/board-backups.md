@@ -8,7 +8,7 @@ Version `collabedge.board.v2` includes the board, columns, cards, archived state
 
 The reader accepts older `collabedge.board.v1` exports after the same structural validation and displays their missing-checksum warning. Keep these files private: they contain board text and member names. They contain no password, session cookie, Access token or R2 object key.
 
-Attachment binaries and previous event history are omitted. Imported files become unavailable references with their names, MIME types and sizes. The UI provides no download link for them, and they count toward the ten-file limit per card. Exporting an imported board includes those references again. Imported comments preserve their original body and timestamp, with an explicitly unverified author name from the file. A comment that was edited before the export keeps its edited time; imported comments can be deleted but not edited. Their database actor is the current restorer; the import never creates users or impersonates historical accounts.
+Attachment binaries and previous event history are omitted. Imported files become unavailable references with their names, MIME types and sizes. The UI provides no download link for them, and they count toward the ten-file limit per card. Exporting an imported board includes those references again. Imported comments preserve their original body and timestamp, with an explicitly unverified author name from the file; a file that gives an empty name is refused, because its comments would appear as the restorer's own. A comment that was edited before the export keeps its edited time; imported comments can be deleted but not edited. Their database actor is the current restorer; the import never creates users or impersonates historical accounts.
 
 ## Preview and recovery
 
@@ -35,7 +35,7 @@ If a start, upload or finalization response is lost, retry uses the original job
 | Request body            | 32 KiB; at most 30 records                                                   |
 | Cleanup batch           | 500 records                                                                  |
 
-Normal workspace, board, card, comment and global event quotas still apply. The import payload counter commits with the copied entities. Archiving a board and cleaning temporary data do not reset it. These are application payload counters, not measurements of the provider's database storage or billed rows.
+Normal workspace, board, card, comment and global event quotas still apply. A workspace that already holds five boards, archived ones included, is refused before any record is uploaded; restore into another workspace instead. If it fills up during an upload, finalization reports the same cap, and cancelling the restore frees the staging slot. The import payload counter commits with the copied entities. Archiving a board and cleaning temporary data do not reset it. These are application payload counters, not measurements of the provider's database storage or billed rows.
 
 The existing dynamic-request and per-IP guards also apply to every upload and cleanup request. Provider D1 daily capacity can stop work before an application counter is exhausted. A large restore may require waiting for the limit to reset; keep the source file and resume within seven days. There is no automatic write retry, quota reset, paid upgrade, new binding, cron or production R2 operation.
 
@@ -51,6 +51,6 @@ The [post-compaction drill](event-retention.md) also exports a board after clear
 
 先在已連線且沒有待確認編輯的看板下載 JSON，再由工作區擁有者開啟「還原看板備份」。選取檔案後可預覽數量、確認檢查碼結果，並將原本的任務指派給目前成員。確認後會建立新的看板，原資料不受影響。
 
-上傳中斷時保留原檔案，重新開啟工作區並選取同一份檔案即可續傳。原先的指派選擇會保留。若已達限額，請待限額重設後再試；暫存保留七天。已完成但尚未清完的暫存，可按「清除暫存備份資料」。
+上傳中斷時保留原檔案，重新開啟工作區並選取同一份檔案即可續傳。原先的指派選擇會保留。工作區已有 5 個看板（包含已封存的看板）時無法還原，請改用其他工作區。若已達每日限額，請待限額重設後再試；暫存保留七天。已完成但尚未清完的暫存，可按「清除暫存備份資料」。
 
 備份不含附件檔案與完整事件歷史。還原後只顯示無法下載的檔案參照；留言中的原作者名稱來自備份，身分未經驗證。這項功能可復原看板資料；整個帳號、資料庫與 Cloudflare 設定仍需各自備份。

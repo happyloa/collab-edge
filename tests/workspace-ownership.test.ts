@@ -6,10 +6,13 @@ import {
   patchFor,
 } from '../app/api/workspaces/[workspaceId]/route';
 import { POST as CREATE_BOARD, createBoardFor } from '../app/api/boards/route';
+import { POST as CREATE_WORKSPACE } from '../app/api/workspaces/route';
+import { translateError } from '../src/i18n/errors';
 import { DEMO, seedDemo } from '../src/db/demo';
 import { boardAccess } from '../src/auth/session';
 import { createSession } from '../src/auth/session';
 import { hashPassword } from '../src/auth/crypto';
+import { LIMITS } from '../src/lib/limits';
 
 const origin = 'https://workspace.test';
 const password = 'A-valid-transfer-password-2026';
@@ -84,6 +87,18 @@ async function fixture() {
         body: JSON.stringify({ workspaceId, name: 'New board' }),
       }),
     );
+  const createWorkspace = (userId: string) =>
+    CREATE_WORKSPACE(
+      new Request(`${origin}/api/workspaces`, {
+        method: 'POST',
+        headers: {
+          Origin: origin,
+          'Content-Type': 'application/json',
+          Cookie: cookies.get(userId)!,
+        },
+        body: JSON.stringify({ name: 'Another workspace' }),
+      }),
+    );
   return {
     ownerId,
     recipientId,
@@ -93,6 +108,7 @@ async function fixture() {
     transferFor,
     patch,
     createBoard,
+    createWorkspace,
   };
 }
 
@@ -280,6 +296,56 @@ it('rejects expired or over-quota acceptance without partial role changes', asyn
       .bind(f.recipientId, f.workspaceId)
       .run(),
   ).rejects.toThrow(/Workspace quota reached/);
+});
+
+it('names the fixed cap that refuses another board, member or workspace', async () => {
+  const f = await fixture();
+  const refusal = async (response: Response, limit: number) => {
+    expect(response.status).toBe(429);
+    const { error, code } = (await response.json()) as Record<string, string>;
+    expect(code).toBe('USAGE_LIMIT');
+    expect(error).toContain(`the maximum of ${limit} `);
+    expect(translateError('zh-TW', error)).toContain(`已達上限（${limit} `);
+    return error;
+  };
+  for (let count = 0; count < LIMITS.boardsPerWorkspace; count++)
+    expect((await f.createBoard(f.ownerId)).status).toBe(201);
+  await env.DB.prepare('UPDATE boards SET archived=1 WHERE workspace_id=?')
+    .bind(f.workspaceId)
+    .run();
+  expect(
+    await refusal(
+      await f.createBoard(f.recipientId),
+      LIMITS.boardsPerWorkspace,
+    ),
+  ).toContain('including archived ones');
+
+  const extra = Array.from({ length: LIMITS.membersPerWorkspace - 2 }, () =>
+    crypto.randomUUID(),
+  );
+  await env.DB.batch(
+    extra.flatMap((id) => [
+      env.DB.prepare(
+        "INSERT INTO users(id,email,name,password,created_at) VALUES(?,?,'Extra','unused',0)",
+      ).bind(id, `${id}@example.com`),
+      env.DB.prepare("INSERT INTO workspace_members VALUES(?,?,'VIEWER')").bind(
+        f.workspaceId,
+        id,
+      ),
+    ]),
+  );
+  await refusal(
+    await f.patch(f.ownerId, {
+      action: 'invite',
+      email: `${f.outsiderId}@example.com`,
+      role: 'VIEWER',
+    }),
+    LIMITS.membersPerWorkspace,
+  );
+
+  for (let count = 1; count < LIMITS.workspacesPerUser; count++)
+    expect((await f.createWorkspace(f.ownerId)).status).toBe(201);
+  await refusal(await f.createWorkspace(f.ownerId), LIMITS.workspacesPerUser);
 });
 
 it('still allows current owners to manage workspaces and members', async () => {
