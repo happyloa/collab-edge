@@ -129,10 +129,6 @@ function Board({
   const { t, errorText, locale } = useI18n();
   const [selected, setSelected] = useState<Card | null>(null);
   const [restoredDraft, setRestoredDraft] = useState<CardDraft | null>(null);
-  const openCard = useCallback((card: Card) => {
-    setRestoredDraft(null);
-    setSelected({ ...card });
-  }, []);
   const drafts = useBoardDrafts(initial.user.id, initial.snapshot.board.id);
   const [showActivity, setShowActivity] = useState(false);
   const live = useBoard(
@@ -148,6 +144,16 @@ function Board({
     if (live.status === 'Connected') void renewDraftLease();
   }, [live.status, renewDraftLease]);
   const movement = useCardMovement(live, initial.user.id, state);
+  const { reset: resetMovement } = movement;
+  const openCard = useCallback(
+    (card: Card, draft: CardDraft | null = null) => {
+      // The card may have been moved again since.
+      resetMovement();
+      setRestoredDraft(draft);
+      setSelected({ ...card });
+    },
+    [resetMovement],
+  );
   const [search, setSearch] = useState('');
   const [assignee, setAssignee] = useState('');
   const [due, setDue] = useState('');
@@ -295,32 +301,34 @@ function Board({
         <Link href={workspaceHref} className="brand">
           <BrandMark />
         </Link>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex -space-x-1">
-            {live.presence.map((p) => {
-              const viewedCard = state.cards.find(
-                (card) => card.id === p.selectedCardId && !card.archived,
-              );
-              const detail =
-                p.status === 'idle'
-                  ? t('Idle')
-                  : viewedCard
-                    ? t('Viewing {title}', { title: viewedCard.title })
-                    : t('Active');
-              const label = `${p.displayName} · ${detail}`;
-              return (
-                <span
-                  key={p.userId}
-                  role="img"
-                  aria-label={label}
-                  title={label}
-                  className={`avatar ${p.status === 'idle' ? 'border border-border bg-surface-subtle text-muted' : ''}`}
-                >
-                  {p.displayName.slice(0, 2).toUpperCase()}
-                </span>
-              );
-            })}
-          </div>
+        {/* One line that leaves out who does not fit, on a phone beside the
+            brand: the columns must not move when someone joins or leaves. */}
+        <div className="flex h-7 flex-1 flex-wrap justify-end -space-x-1 overflow-y-clip">
+          {live.presence.map((p) => {
+            const viewedCard = state.cards.find(
+              (card) => card.id === p.selectedCardId && !card.archived,
+            );
+            const detail =
+              p.status === 'idle'
+                ? t('Idle')
+                : viewedCard
+                  ? t('Viewing {title}', { title: viewedCard.title })
+                  : t('Active');
+            const label = `${p.displayName} · ${detail}`;
+            return (
+              <span
+                key={p.userId}
+                role="img"
+                aria-label={label}
+                title={label}
+                className={`avatar ${p.status === 'idle' ? 'border border-border bg-surface-subtle text-muted' : ''}`}
+              >
+                {p.displayName.slice(0, 2).toUpperCase()}
+              </span>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-3 max-sm:w-full">
           <ConnectionStatus status={live.status} />
           <LanguageSelect />
           <ThemeToggle />
@@ -341,7 +349,7 @@ function Board({
                 confirmed drops a card being dragged in the wrong place. */}
               <p
                 role="status"
-                className="absolute top-0 left-full ml-3 whitespace-nowrap"
+                className="absolute top-1.5 left-full ml-3 whitespace-nowrap"
               >
                 {savingCount > 0 &&
                   t('{count} change(s) awaiting confirmation.', {
@@ -549,10 +557,7 @@ function Board({
                       title: draft.fields.title || t('Untitled draft'),
                     })}
                     onClick={() => {
-                      if (card) {
-                        setRestoredDraft(draft);
-                        setSelected({ ...card });
-                      }
+                      if (card) openCard(card, draft);
                     }}
                   >
                     {t('Review draft')}
@@ -595,10 +600,7 @@ function Board({
                   return card ? (
                     <button
                       className="button secondary"
-                      onClick={() => {
-                        setRestoredDraft(null);
-                        setSelected({ ...card });
-                      }}
+                      onClick={() => openCard(card)}
                     >
                       {t('Review draft')}
                     </button>
@@ -728,7 +730,7 @@ function Board({
           />
         )}
         <p role="status" aria-label={t('Card movement')} className="sr-only">
-          {selected ? '' : movement.message}
+          {movement.message}
         </p>
         <ActivityPanel
           boardId={state.board.id}
@@ -760,6 +762,7 @@ function Board({
               ? ''
               : live.error
           }
+          draftError={live.draftError}
           ownerId={initial.user.id}
           canModerate={(live.role ?? initial.role) === 'OWNER'}
           draftLease={drafts.lease}
@@ -770,15 +773,7 @@ function Board({
               role="alert"
               className="notice attention mb-4"
             >
-              <strong>
-                {t(
-                  p.state === 'conflicted'
-                    ? 'Edit conflict'
-                    : p.state === 'recovered'
-                      ? 'Recovered edit — review before sending'
-                      : 'Could not save',
-                )}
-              </strong>
+              <strong>{t(unsavedTitle(p))}</strong>
               <p className="my-2">{errorText(p.error)}</p>
               <AttemptedChange
                 command={p.mutation.command}

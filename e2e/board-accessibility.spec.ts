@@ -126,13 +126,17 @@ for (const mode of [
     await dialog
       .getByRole('combobox', { name: 'Move to' })
       .selectOption({ label: 'In Progress' });
-    await expect(
-      dialog.getByRole('status', { name: 'Card movement' }),
-    ).toHaveText(`Moved ${title} to In Progress.`);
+    const movements = [dialog, page.getByRole('main')].map((region) =>
+      region.getByRole('status', { name: 'Card movement' }),
+    );
+    // The page has the text already, so closing the card does not repeat it.
+    for (const movement of movements)
+      await expect(movement).toHaveText(`Moved ${title} to In Progress.`);
     await close.click();
     await expect(dialog).not.toBeVisible();
     await expect(opener).toBeFocused();
     await page.keyboard.press('Enter');
+    for (const movement of movements) await expect(movement).toBeEmpty();
     const archive = dialog.getByRole('button', {
       name: 'Archive card',
       exact: true,
@@ -328,7 +332,7 @@ test('card dialog handles blank text, file picker cancel, long words and moved c
   await expect
     .poll(async () => (await boardColumns()).at(-1))
     .not.toBe(columnTitle);
-  const title = `Details ${suffix}`;
+  const title = `https://example.com/${'details'.repeat(10)}${suffix}`;
   await page.getByLabel('New card in Backlog').fill(title);
   await page
     .getByRole('region', { name: 'Backlog', exact: true })
@@ -375,6 +379,12 @@ test('card dialog handles blank text, file picker cancel, long words and moved c
   await expect(
     dialog.getByRole('listitem').getByText(link, { exact: true }),
   ).toBeVisible();
+  await dialog
+    .getByRole('combobox', { name: 'Move to' })
+    .selectOption({ label: 'In Progress' });
+  await expect(
+    dialog.getByRole('status', { name: 'Card movement' }),
+  ).toHaveText(`Moved ${title} to In Progress.`);
   const content = dialog.locator('.card-detail-content');
   expect(
     await content.evaluate((element) => element.scrollWidth),

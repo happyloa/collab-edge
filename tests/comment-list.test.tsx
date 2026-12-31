@@ -235,6 +235,16 @@ it('keeps unsent text visible when the comment being edited is gone', () => {
   ).not.toBeInTheDocument();
 });
 
+it('moves focus to the unsent text when the comment being edited is deleted', () => {
+  const { rerender } = render(<Harness submit={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit comment' }));
+  expect(screen.getByRole('textbox', { name: 'Edit comment' })).toHaveFocus();
+  rerender(<Harness submit={vi.fn()} comments={[theirs]} />);
+  expect(
+    screen.getByRole('textbox', { name: 'Unsent comment edit' }),
+  ).toHaveFocus();
+});
+
 it('says why a comment of only spaces is not saved', () => {
   const submit = vi.fn();
   render(<Harness submit={submit} />);

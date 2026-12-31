@@ -1,5 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Attachments } from '../components/board/attachments';
 import { Members } from '../components/workspace/members';
@@ -116,6 +122,54 @@ it('asks before removing a file and drops an earlier error once it is gone', asy
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Attachments' })).toHaveFocus();
   expect(fetch).toHaveBeenCalledTimes(2);
+  fetch.mockRestore();
+});
+it('gives focus back after a file request that had disabled the control', async () => {
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => new Response(null, { status: 503 }));
+  render(
+    <Attachments
+      cardId="card"
+      readOnly={false}
+      enabled
+      items={[
+        {
+          id: 'file',
+          cardId: 'card',
+          boardId: 'board',
+          filename: 'notes.txt',
+          mime: 'text/plain',
+          size: 20,
+          actorId: 'alice',
+          createdAt: '',
+        },
+      ]}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  const upload = screen.getByLabelText(/Upload a file/);
+  for (const [control, act] of [
+    [
+      screen.getByRole('button', { name: 'Confirm remove file' }),
+      (control: HTMLElement) => fireEvent.click(control),
+    ],
+    [
+      upload,
+      (control: HTMLElement) =>
+        fireEvent.change(control, {
+          target: { files: [new File(['text'], 'notes.txt')] },
+        }),
+    ],
+  ] as const) {
+    control.focus();
+    act(control);
+    expect(control).toBeDisabled();
+    // Unlike browsers, jsdom leaves focus on a control that gets disabled.
+    control.blur();
+    await waitFor(() => expect(control).toBeEnabled());
+    expect(control).toHaveFocus();
+  }
   fetch.mockRestore();
 });
 it('neither removes a member nor leaves a workspace on a double-click', () => {
