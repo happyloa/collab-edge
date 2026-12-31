@@ -3,22 +3,26 @@ import { useEffect, useRef, useState } from 'react';
 import { isDoubleClick } from '../ui/confirm-button';
 import { useI18n } from '../ui/i18n';
 import type { Snapshot, Command } from '../../src/realtime/protocol';
+import type { Pending } from '../../src/realtime/socket-client';
+import { useRenameBase } from './use-rename-base';
 
 export function BoardSettings({
   initial,
   current,
-  held,
+  pending,
   mutate,
   close,
 }: {
   initial: Snapshot['board'];
   current: Snapshot['board'];
-  /** Own changes are unconfirmed, so no revision includes them yet. */
-  held: boolean;
+  pending: Pending[];
   mutate: (command: Command, base?: number) => Promise<boolean>;
   close: () => void;
 }) {
   const { t } = useI18n();
+  const rename = useRenameBase(initial.id, current, pending, initial);
+  // No revision includes an own change before it is confirmed.
+  const held = pending.some(({ state }) => state === 'pending');
   const reason = held ? t('Waiting for server confirmation.') : undefined;
   const [title, setTitle] = useState(initial.name);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -39,12 +43,11 @@ export function BoardSettings({
           if (held) return;
           if (
             await mutate(
-              { type: 'board.rename', payload: { id: initial.id, title } },
-              // A name changed by someone else since then is a conflict; the
-              // user's own earlier rename is not.
-              current.name === initial.name
-                ? current.revision
-                : initial.revision,
+              {
+                type: 'board.rename',
+                payload: { id: initial.id, title: title.trim() },
+              },
+              rename.base(),
             )
           )
             close();

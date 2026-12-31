@@ -16,7 +16,7 @@ import { PageShell } from '../ui/page-shell';
 import { CardDialog } from './card-dialog';
 import { ActivityPanel } from './activity-panel';
 import { AttemptedChange } from './attempted-change';
-import { BoardColumn, CardDragOverlay } from './board-column';
+import { BoardColumn, CardDragOverlay, submitTitle } from './board-column';
 import { BoardFilters } from './board-filters';
 import { BoardSettings } from './board-settings';
 import { ExportButton } from './export-button';
@@ -368,7 +368,10 @@ function Board({
               <button
                 ref={settingsButton}
                 className="button ghost"
-                onClick={() => setSettings({ ...state.board })}
+                aria-expanded={settingsOpen}
+                onClick={() =>
+                  setSettings(settings ? null : { ...state.board })
+                }
               >
                 <Settings2 size={16} aria-hidden="true" />
                 <span className="max-sm:sr-only">{t('Board settings')}</span>
@@ -408,12 +411,20 @@ function Board({
           <button
             className="button mb-4"
             disabled={live.status !== 'Connected'}
-            onClick={() =>
-              live.mutate({
+            // The user's own archive, still unconfirmed, would refuse it.
+            aria-disabled={savingCount > 0}
+            title={
+              savingCount > 0
+                ? t('Waiting for server confirmation.')
+                : undefined
+            }
+            onClick={() => {
+              if (savingCount > 0) return;
+              void live.mutate({
                 type: 'board.restore',
                 payload: { id: state.board.id },
-              })
-            }
+              });
+            }}
           >
             {t('Restore board')}
           </button>
@@ -470,7 +481,7 @@ function Board({
           <BoardSettings
             initial={settings}
             current={state.board}
-            held={savingCount > 0}
+            pending={live.pending}
             mutate={live.mutate}
             close={() => setSettings(null)}
           />
@@ -548,7 +559,9 @@ function Board({
                   </button>
                   <button
                     className="text-control"
-                    onClick={() => void drafts.discard(draft.id)}
+                    onClick={() =>
+                      void drafts.discard(draft.id).then(live.clearDraftError)
+                    }
                   >
                     {t('Discard draft')}
                   </button>
@@ -666,19 +679,14 @@ function Board({
             {!readOnly && (
               <form
                 className="w-64 shrink-0 p-2"
-                onSubmit={async (e) => {
+                onSubmit={(e) => {
                   e.preventDefault();
-                  const form = e.currentTarget;
-                  if (
-                    await live.mutate({
+                  void submitTitle(e.currentTarget, (title) =>
+                    live.mutate({
                       type: 'column.create',
-                      payload: {
-                        id: crypto.randomUUID(),
-                        title: String(new FormData(form).get('title')),
-                      },
-                    })
-                  )
-                    form.reset();
+                      payload: { id: crypto.randomUUID(), title },
+                    }),
+                  );
                 }}
               >
                 <div className="flex items-center gap-1">

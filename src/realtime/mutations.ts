@@ -22,6 +22,18 @@ function changedEntity<T extends { id: string }>(
   );
 }
 /**
+ * The last change of a card's own fields. Moves renumber sibling cards, archived
+ * ones included, so position alone must not block an archive or a restore.
+ */
+function contentRevision(card: Snapshot['cards'][number]) {
+  return Math.max(
+    card.titleRevision,
+    card.descriptionRevision,
+    card.assigneeRevision,
+    card.dueDateRevision,
+  );
+}
+/**
  * Validates a command against the board and returns the patch to commit.
  * `moderator` is true for a workspace owner, who may delete any comment.
  */
@@ -75,7 +87,7 @@ export function prepareMutation(
       break;
     case 'card.restore':
       assert(card, 404, 'Card no longer exists');
-      if (card.archived) changed(card.updatedRevision);
+      if (card.archived) changed(contentRevision(card));
       break;
     case 'card.create':
       assert(
@@ -134,16 +146,7 @@ export function prepareMutation(
       }
       break;
     case 'card.archive':
-      // Moves renumber sibling cards, so position alone must not block this.
-      if (card && !card.archived)
-        changed(
-          Math.max(
-            card.titleRevision,
-            card.descriptionRevision,
-            card.assigneeRevision,
-            card.dueDateRevision,
-          ),
-        );
+      if (card && !card.archived) changed(contentRevision(card));
       break;
     case 'card.move':
       assert(

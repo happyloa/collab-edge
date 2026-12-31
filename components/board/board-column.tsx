@@ -17,6 +17,7 @@ import { useI18n } from '../ui/i18n';
 import type { Snapshot, Command } from '../../src/realtime/protocol';
 import type { Pending } from '../../src/realtime/socket-client';
 import type { BoardData, Card } from './types';
+import { useRenameBase } from './use-rename-base';
 
 function CardDetails({
   card,
@@ -261,6 +262,23 @@ function ColumnOptions({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * Submits the title of an add form. The field is emptied at once, because
+ * someone may type the next title before this one is queued; a refused title is
+ * put back in front of it.
+ */
+export async function submitTitle(
+  form: HTMLFormElement,
+  add: (title: string) => Promise<boolean>,
+) {
+  const field = form.querySelector('input')!;
+  const title = field.value;
+  form.reset();
+  // The server trims titles, and the preview must not differ from its answer.
+  if (await add(title.trim())) return;
+  field.value = [title, field.value].filter(Boolean).join(' ');
+}
+
 /** One column: its options, sortable cards and the form that adds a card. */
 export function BoardColumn({
   column,
@@ -293,16 +311,20 @@ export function BoardColumn({
   openCard: (card: Card) => void;
 }) {
   const { t } = useI18n();
-  // The name and board revision when typing began, so that a rename by someone
-  // else since then is a conflict instead of being overwritten.
-  const renameFrom = useRef<{ title: string; revision: number } | null>(null);
-  // Until an own rename is confirmed, no revision includes it.
-  const renaming = pending.some(
-    ({ state, mutation: { command } }) =>
-      state === 'pending' &&
-      command.type === 'column.rename' &&
-      command.payload.id === column.id,
+  const rename = useRenameBase(
+    column.id,
+    { name: column.title, revision },
+    pending,
   );
+  const waiting = t('Waiting for server confirmation.');
+  // The server would refuse to remove a column over the user's own rename or
+  // move of it, and a move renumbers the other columns too.
+  const removalHeld =
+    rename.unconfirmed ||
+    pending.some(
+      ({ state, mutation }) =>
+        state === 'pending' && mutation.command.type === 'column.move',
+    );
   const [addedId, setAddedId] = useState('');
   const added = hiddenCards.find((card) => card.id === addedId);
   return (
@@ -321,25 +343,22 @@ export function BoardColumn({
               className="mb-3 flex gap-2"
               onSubmit={async (e) => {
                 e.preventDefault();
-                if (renaming) return;
+                if (rename.unconfirmed) return;
                 const form = e.currentTarget;
-                const from = renameFrom.current;
                 if (
                   await mutate(
                     {
                       type: 'column.rename',
                       payload: {
                         id: column.id,
-                        title: String(new FormData(form).get('title')),
+                        title: String(new FormData(form).get('title')).trim(),
                       },
                     },
-                    from && from.title !== column.title
-                      ? from.revision
-                      : revision,
+                    rename.base(),
                   )
                 ) {
                   // An edited field no longer follows the column's name.
-                  renameFrom.current = null;
+                  rename.end();
                   form.reset();
                 }
               }}
@@ -350,19 +369,15 @@ export function BoardColumn({
                 })}
                 name="title"
                 defaultValue={column.title}
-                onInput={() => {
-                  renameFrom.current ??= { title: column.title, revision };
-                }}
+                onInput={rename.begin}
                 required
                 pattern=".*\S.*"
                 maxLength={160}
               />
               <button
                 type="submit"
-                aria-disabled={renaming}
-                title={
-                  renaming ? t('Waiting for server confirmation.') : undefined
-                }
+                aria-disabled={rename.unconfirmed}
+                title={rename.unconfirmed ? waiting : undefined}
               >
                 {t('Save')}
               </button>
@@ -400,12 +415,15 @@ export function BoardColumn({
               </button>
               <button
                 className="text-control text-destructive"
-                onClick={() =>
-                  mutate({
+                aria-disabled={removalHeld}
+                title={removalHeld ? waiting : undefined}
+                onClick={() => {
+                  if (removalHeld) return;
+                  void mutate({
                     type: 'column.remove',
                     payload: { id: column.id },
-                  })
-                }
+                  });
+                }}
               >
                 {t('Remove empty column')}
               </button>
@@ -440,23 +458,17 @@ export function BoardColumn({
       )}
       {!readOnly && (
         <form
-          onSubmit={async (e) => {
+          onSubmit={(e) => {
             e.preventDefault();
-            const form = e.currentTarget;
-            const id = crypto.randomUUID();
-            if (
-              await mutate({
+            void submitTitle(e.currentTarget, async (title) => {
+              const id = crypto.randomUUID();
+              const accepted = await mutate({
                 type: 'card.create',
-                payload: {
-                  id,
-                  columnId: column.id,
-                  title: String(new FormData(form).get('title')),
-                },
-              })
-            ) {
-              form.reset();
-              setAddedId(id);
-            }
+                payload: { id, columnId: column.id, title },
+              });
+              if (accepted) setAddedId(id);
+              return accepted;
+            });
           }}
         >
           <div className="flex items-center gap-1">

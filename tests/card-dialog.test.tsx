@@ -81,11 +81,15 @@ function board(revision: number, change: Partial<Card> = {}): Snapshot {
     attachments: [],
   };
 }
-function waiting(command: Command, state: Pending['state'] = 'pending') {
+function waiting(
+  command: Command,
+  state: Pending['state'] = 'pending',
+  baseRevision = 1,
+) {
   return [
     {
       state,
-      mutation: { clientMutationId: 'receipt', baseRevision: 1, command },
+      mutation: { clientMutationId: 'receipt', baseRevision, command },
     },
   ];
 }
@@ -93,13 +97,16 @@ const retitle = (title: string): Command => ({
   type: 'card.update',
   payload: { id: card.id, title },
 });
-function open(restoredDraft?: CardDraft) {
+function open(
+  restoredDraft?: CardDraft,
+  { initial = card, state = board(1), pending = [] as Pending[] } = {},
+) {
   const mutate = vi.fn().mockResolvedValue(true);
   const moveCard = vi.fn().mockResolvedValue(true);
   const close = vi.fn();
   const dialog = (state: Snapshot, pending: Pending[] = []) => (
     <CardDialog
-      initial={card}
+      initial={initial}
       state={state}
       readOnly={false}
       mutate={mutate}
@@ -117,7 +124,7 @@ function open(restoredDraft?: CardDraft) {
       moveMessage=""
     />
   );
-  const { rerender } = render(dialog(board(1)));
+  const { rerender } = render(dialog(state, pending));
   return {
     mutate,
     moveCard,
@@ -160,6 +167,55 @@ it('starts an edit from the current revision unless someone changed that field m
     expect(mutate).toHaveBeenLastCalledWith(retitle('Launch day'), 1),
   );
 });
+
+it.each([undefined, 3])(
+  'does not count a value hidden by an own unconfirmed one as seen (draft: %s)',
+  async (draftBase) => {
+    // Revision 3 already includes the teammate's description.
+    const mine = { description: 'Mine' };
+    const own: Command = {
+      type: 'card.update',
+      payload: { id: card.id, ...mine },
+    };
+    const initial = { ...card, ...mine };
+    const { mutate, update } = open(
+      draftBase === undefined
+        ? undefined
+        : {
+            kind: 'card',
+            version: 1,
+            id: 'draft',
+            ownerId: 'alice',
+            boardId: 'board',
+            cardId: card.id,
+            baseRevision: draftBase,
+            original: card,
+            fields: card,
+            comment: 'Unsent',
+            updatedAt: 1,
+          },
+      { initial, state: board(3, mine), pending: waiting(own) },
+    );
+    mutate.mockResolvedValue(false);
+    const saved = async (description: string) => {
+      type('Description', description);
+      fireEvent.click(save());
+      await waitFor(() =>
+        expect(mutate.mock.lastCall![0]).toEqual({
+          type: 'card.update',
+          payload: { id: card.id, description },
+        }),
+      );
+      await waitFor(() => expect(save()).toBeEnabled());
+      return mutate.mock.lastCall![1] as number;
+    };
+    update(board(3, { description: 'Theirs' }), waiting(own, 'conflicted'));
+    expect(await saved('Mine again')).toBe(1);
+    // The user's own change is no conflict once it is confirmed.
+    update(board(4, mine));
+    expect(await saved('Mine, improved')).toBe(4);
+  },
+);
 
 it('a reviewed draft conflicts only on the fields it changed', async () => {
   const { mutate, update } = open({

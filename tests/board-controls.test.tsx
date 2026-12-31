@@ -11,6 +11,8 @@ import { BoardSettings } from '../components/board/board-settings';
 import { ExportButton } from '../components/board/export-button';
 import { NoticeBar } from '../components/board/notice-bar';
 import { LocaleProvider } from '../components/ui/i18n';
+import type { Command } from '../src/realtime/protocol';
+import type { Pending } from '../src/realtime/socket-client';
 
 afterEach(() => {
   cleanup();
@@ -25,25 +27,37 @@ const board = {
   nameRevision: 1,
   archived: false,
 };
+function waiting(command: Command, baseRevision = 1): Pending[] {
+  return [
+    {
+      state: 'pending',
+      mutation: { clientMutationId: 'own', baseRevision, command },
+    },
+  ];
+}
+const ownMove = waiting({
+  type: 'column.move',
+  payload: { id: 'backlog', beforeId: null },
+});
 it('archives a board that changed after its settings were opened', async () => {
   const mutate = vi.fn().mockResolvedValue(true);
   const close = vi.fn();
-  const settings = (held: boolean) => (
+  const settings = (pending: Pending[]) => (
     <BoardSettings
       initial={board}
       current={{ ...board, revision: 6 }}
-      held={held}
+      pending={pending}
       mutate={mutate}
       close={close}
     />
   );
-  const { rerender } = render(settings(true));
+  const { rerender } = render(settings(ownMove));
   fireEvent.click(screen.getByRole('button', { name: 'Archive board' }));
   const confirm = screen.getByRole('button', { name: 'Confirm archive board' });
   // The user's own unconfirmed change would refuse it as well.
   fireEvent.click(confirm);
   expect(confirm).toHaveAttribute('title', 'Waiting for server confirmation.');
-  rerender(settings(false));
+  rerender(settings([]));
   // The second half of a double-click has not read the question.
   fireEvent.click(confirm, { detail: 2 });
   expect(mutate).not.toHaveBeenCalled();
@@ -61,18 +75,19 @@ it('archives a board that changed after its settings were opened', async () => {
 
 it('renames a board from the current revision unless someone else renamed it', async () => {
   const mutate = vi.fn().mockResolvedValue(false);
-  const settings = (current: typeof board, held = false) => (
+  const settings = (current: typeof board, pending: Pending[] = []) => (
     <BoardSettings
       initial={board}
       current={current}
-      held={held}
+      pending={pending}
       mutate={mutate}
       close={vi.fn()}
     />
   );
-  const { rerender } = render(settings(board, true));
+  const { rerender } = render(settings(board, ownMove));
   const field = screen.getByLabelText<HTMLInputElement>('Board name');
-  fireEvent.change(field, { target: { value: 'Launch' } });
+  // Sent trimmed, as the server stores it, to be recognised once confirmed.
+  fireEvent.change(field, { target: { value: ' Launch ' } });
   const save = () => act(async () => fireEvent.submit(field.form!));
   await save();
   expect(mutate).not.toHaveBeenCalled();
@@ -88,6 +103,41 @@ it('renames a board from the current revision unless someone else renamed it', a
     [rename, 5],
     [rename, 4],
   ]);
+});
+
+it('bases a board rename on an own earlier one that is still unconfirmed', async () => {
+  const mutate = vi.fn().mockResolvedValue(false);
+  const own = (baseRevision: number) =>
+    waiting(
+      { type: 'board.rename', payload: { id: 'board', title: 'Mine' } },
+      baseRevision,
+    );
+  const at = (revision: number, name: string) => ({ ...board, revision, name });
+  const settings = (current: typeof board, pending: Pending[] = []) => (
+    <BoardSettings
+      // Opened at revision 4, which includes a name this one hides.
+      initial={at(4, 'Mine')}
+      current={current}
+      pending={pending}
+      mutate={mutate}
+      close={vi.fn()}
+    />
+  );
+  const { rerender } = render(settings(at(4, 'Mine'), own(3)));
+  const field = screen.getByLabelText<HTMLInputElement>('Board name');
+  const save = async () => {
+    await act(async () => fireEvent.submit(field.form!));
+    return mutate.mock.lastCall![1] as number;
+  };
+  // Refused: the name from before was never shown here.
+  rerender(settings(at(4, 'Theirs')));
+  expect(await save()).toBe(3);
+  // Retried and confirmed: the user's own change is no conflict.
+  rerender(settings(at(4, 'Mine'), own(4)));
+  rerender(settings(at(5, 'Mine')));
+  expect(await save()).toBe(5);
+  rerender(settings(at(6, 'Theirs again')));
+  expect(await save()).toBe(3);
 });
 
 it('explains on a press why the board cannot be exported yet', () => {
