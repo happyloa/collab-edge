@@ -1,15 +1,10 @@
 'use client';
 import { useState } from 'react';
 import { Users, ArrowRightLeft } from 'lucide-react';
+import { focusConfirmButton, isDoubleClick } from '../ui/confirm-button';
 import { useI18n } from '../ui/i18n';
 import { PasswordInput } from '../ui/password-input';
 import type { WorkspaceDetail } from './types';
-
-/** Cancel removes itself, so hand focus back to the button beside it. */
-function focusConfirmButton(cancel: HTMLElement) {
-  if (cancel.previousElementSibling instanceof HTMLElement)
-    cancel.previousElementSibling.focus();
-}
 
 export function Members({
   detail,
@@ -69,11 +64,12 @@ export function Members({
                   <button
                     type="button"
                     className={`min-h-11 px-2 text-left text-xs wrap-anywhere text-destructive ${confirmRemove === member.userId ? 'font-semibold' : ''}`}
-                    onClick={() => {
+                    onClick={(event) => {
                       if (confirmRemove !== member.userId) {
                         setConfirmRemove(member.userId);
                         return;
                       }
+                      if (isDoubleClick(event)) return;
                       void run(async () => {
                         await action({
                           action: 'remove',
@@ -334,11 +330,12 @@ export function Members({
           <button
             type="button"
             className={`text-destructive ${confirmLeave ? 'font-semibold' : ''}`}
-            onClick={() => {
+            onClick={(event) => {
               if (!confirmLeave) {
                 setConfirmLeave(true);
                 return;
               }
+              if (isDoubleClick(event)) return;
               void run(async () => {
                 await action({ action: 'leave' });
                 onLeave();

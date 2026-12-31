@@ -2,10 +2,10 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Attachments } from '../components/board/attachments';
+import { Members } from '../components/workspace/members';
 import { ThemeToggle } from '../components/ui/theme';
 import { PasswordInput } from '../components/ui/password-input';
 import { ConnectionStatus } from '../components/ui/connection-status';
-import { Members } from '../components/workspace/members';
 afterEach(cleanup);
 it('announces the actual connection state without showing success while offline', () => {
   const { rerender } = render(<ConnectionStatus status="Connected" />);
@@ -101,7 +101,13 @@ it('asks before removing a file and drops an earlier error once it is gone', asy
   );
   fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  // Cancel is gone, so focus belongs on the button beside it.
+  expect(screen.getByRole('button', { name: 'Remove' })).toHaveFocus();
   fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  // The second half of a double-click has not read the question.
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm remove file' }), {
+    detail: 2,
+  });
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm remove file' }));
   expect(await screen.findByRole('alert')).toBeVisible();
@@ -111,6 +117,48 @@ it('asks before removing a file and drops an earlier error once it is gone', asy
   expect(screen.getByRole('heading', { name: 'Attachments' })).toHaveFocus();
   expect(fetch).toHaveBeenCalledTimes(2);
   fetch.mockRestore();
+});
+it('neither removes a member nor leaves a workspace on a double-click', () => {
+  const run = vi.fn();
+  const bob = {
+    userId: 'bob',
+    name: 'Bob',
+    email: 'bob@example.com',
+    role: 'EDITOR',
+    canReceiveOwnership: true,
+  };
+  const members = (role: string) => (
+    <Members
+      detail={{
+        workspace: { id: 'workspace', name: 'Team', role },
+        boards: [],
+        members: [bob],
+        role,
+        canTransferOwnership: false,
+        canLeave: role !== 'OWNER',
+        transfer: null,
+      }}
+      run={run}
+      action={vi.fn()}
+      onLeave={vi.fn()}
+    />
+  );
+  const { rerender } = render(members('OWNER'));
+  const twice = (ask: string, confirm: string) => {
+    fireEvent.click(screen.getByRole('button', { name: ask }), { detail: 1 });
+    fireEvent.click(screen.getByRole('button', { name: confirm }), {
+      detail: 2,
+    });
+    expect(run).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: confirm }), {
+      detail: 1,
+    });
+    expect(run).toHaveBeenCalledOnce();
+    run.mockClear();
+  };
+  twice('Remove', 'Confirm remove Bob');
+  rerender(members('EDITOR'));
+  twice('Leave workspace', 'Confirm leave workspace');
 });
 it('explains disabled attachments before an editor can select a file', () => {
   render(<Attachments cardId="card" readOnly={false} items={[]} />);

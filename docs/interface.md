@@ -14,7 +14,11 @@ Without a choice, pages follow the system light or dark preference. The theme bu
 
 The card dialog uses native `showModal()` so the background is inert. Opening a card from the keyboard moves focus to the close control. Tab and Shift+Tab wrap between enabled controls at the dialog boundaries, while date, select and file inputs keep native navigation and Control/Alt/Meta shortcuts go to the browser ([WAI modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)).
 
-Escape requests closure. Unsaved fields or an unposted comment require choosing keep draft, discard or continue editing, and a pending save prevents closure. Archiving a card with unsaved edits keeps them as a draft on this device. Focus returns to the card button, or to the board heading if the card was archived.
+Escape requests closure. Unsaved fields or an unposted comment require choosing keep draft, discard or continue editing, and a pending save prevents closure. Archiving a card with unsaved edits keeps them as a draft on this device. Focus returns to the card button, also in the column the card was moved to from the dialog, or to the board heading if the card was archived. Where cards cannot be dragged (a viewer, or an active filter), a card that changed column also returns focus to the board heading.
+
+The draft status above the title and the line below each field always keep their space, so the fields stay still when typing starts. **Save changes** covers only the card's fields: when nothing but a comment is unsent, it points to that comment instead of posting it, and with no change at all it closes the dialog. A change of the open card that the server refused is listed inside the dialog with its text, because the page behind it is inert. If a teammate archives the card meanwhile, the dialog says so and becomes read-only with the unsent text still there.
+
+Deleting a comment, removing a file or a member, archiving a card and leaving a workspace need a second click on the same button. The second half of a double-click does not count as that click.
 
 ## Board
 
@@ -30,4 +34,4 @@ A malformed board link gets the 404 page and status from the server. A well-form
 
 ## Verification and open items
 
-`e2e/board-accessibility.spec.ts` runs at 1280×720, and at 390×844 with reduced motion, in Chromium, Firefox and WebKit. It covers initial focus, tab boundaries, unsaved Escape confirmation, focus restoration, the archive fallback, closing the column options and opening the activity panel. `e2e/i18n.spec.ts` covers persistence, server-rendered Chinese, titles, the 404 page, fallback, retained drafts and active sockets. `e2e/theme.spec.ts` covers the system preference and the saved choice. Physical-device Safari, screen readers and a full WCAG audit have not been checked.
+`e2e/board-accessibility.spec.ts` runs at 1280×720, and at 390×844 with reduced motion, in Chromium, Firefox and WebKit. It covers initial focus, tab boundaries, unsaved Escape confirmation, focus restoration also after a move to another column, the archive fallback, fields that stay still while typing, closing the column options and opening the activity panel. `e2e/i18n.spec.ts` covers persistence, server-rendered Chinese, titles, the 404 page, fallback, retained drafts and active sockets. `e2e/theme.spec.ts` covers the system preference and the saved choice. Physical-device Safari, screen readers and a full WCAG audit have not been checked.

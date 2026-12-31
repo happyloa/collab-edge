@@ -224,6 +224,13 @@ test('two people synchronize, resolve conflicts, reconnect, and share private fi
     await expect(
       bob.getByRole('button', { name: 'Alice proposal', exact: true }),
     ).toBeVisible();
+    // The open form goes on from the accepted retry.
+    await expect(dialog.getByLabel('Title', { exact: true })).toHaveValue(
+      'Alice proposal',
+    );
+    await expect(
+      dialog.getByLabel('Title', { exact: true }),
+    ).toHaveAccessibleDescription('Server-confirmed value.');
     await dialog.getByRole('button', { name: 'Close card' }).click();
     await bobContext.setOffline(true);
     await expect(

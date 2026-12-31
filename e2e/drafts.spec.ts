@@ -92,12 +92,19 @@ test('offline fields and comments survive reload, close confirmation and deliber
   );
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('dialog')).not.toBeVisible();
-  await page
-    .getByRole('button', {
-      name: `Review draft for ${card.title}`,
-      exact: true,
-    })
-    .click();
+  const review = page.getByRole('button', {
+    name: `Review draft for ${card.title}`,
+    exact: true,
+  });
+  await review.click();
+  // The draft predates that save, which must not make this edit a conflict.
+  const revised = `${description}, revised`;
+  await page.getByLabel('Description', { exact: true }).fill(revised);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await expect(page.getByText(revised, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Edit conflict')).toHaveCount(0);
+  await review.click();
   await page.getByRole('button', { name: 'Post comment' }).click();
   await expect(page.getByLabel('Add a comment', { exact: true })).toHaveValue(
     '',
@@ -105,7 +112,7 @@ test('offline fields and comments survive reload, close confirmation and deliber
   await page.getByRole('button', { name: 'Close card' }).click();
   await expect.poll(() => drafts(page)).toEqual([]);
   await expect(
-    page.getByRole('heading', { name: 'Website Launch', exact: true }),
+    page.getByRole('button', { name: card.title, exact: true }),
   ).toBeFocused();
   await page.goto(boardUrl);
   const after = (await (
@@ -113,7 +120,7 @@ test('offline fields and comments survive reload, close confirmation and deliber
   ).json()) as { snapshot: Snapshot };
   expect(
     after.snapshot.cards.find((item) => item.id === card.id)?.description,
-  ).toBe(description);
+  ).toBe(revised);
   expect(
     after.snapshot.comments.filter((item) => item.body === comment),
   ).toHaveLength(1);
@@ -536,6 +543,65 @@ test('storage transactions enforce cross-tab limits, expiry and account generati
   });
   expect(fenced).toBe('account-changed');
   await other.close();
+});
+
+test('signing out elsewhere does not trap an open card, and signing in again saves it', async ({
+  page,
+  context,
+}) => {
+  const { card, boardId } = await openDemo(page);
+  const other = await context.newPage();
+  const signOut = async () => {
+    await other.goto('/workspaces');
+    await other.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(other).toHaveURL(/\/login$/);
+  };
+  const signIn = async (name: string) => {
+    await other.goto('/');
+    await other.getByRole('button', { name: `Try as ${name}` }).click();
+    await expect(other).toHaveURL(/\/boards\//);
+  };
+  const dialog = page.getByRole('dialog');
+  const description = dialog.getByLabel('Description', { exact: true });
+  const status = dialog.getByRole('status', { name: 'Draft status' });
+  const reconnect = dialog.getByRole('button', { name: 'Reconnect board' });
+  await page.getByRole('button', { name: card.title, exact: true }).click();
+  await signOut();
+  const text = `Typed while signed out ${crypto.randomUUID()}`;
+  await description.fill(text);
+  await expect(status).toContainText('Sign in to the original account again');
+
+  // Another account neither gets this text nor lends its storage to it.
+  await signIn('Bob');
+  await reconnect.click();
+  await expect(
+    dialog.getByText('Access expired', { exact: true }),
+  ).toBeVisible();
+  await expect(status).toContainText('Sign in to the original account again');
+  expect(await drafts(page)).toEqual([]);
+
+  await signOut();
+  await signIn('Alice');
+  await reconnect.click();
+  await expect(status).toHaveText('Draft saved on this device.');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect
+    .poll(async () => {
+      const result = await page.request.get(`/api/boards/${boardId}`);
+      const { snapshot } = (await result.json()) as { snapshot: Snapshot };
+      return snapshot.cards.find((item) => item.id === card.id)?.description;
+    })
+    .toBe(text);
+
+  await page.getByRole('button', { name: card.title, exact: true }).click();
+  await signOut();
+  await description.fill('Not worth keeping');
+  await dialog.getByRole('button', { name: 'Close card' }).click();
+  await dialog.getByRole('button', { name: 'Keep draft and close' }).click();
+  await expect(status).toContainText('Sign in to the original account again');
+  await dialog.getByRole('button', { name: 'Discard and close' }).click();
+  await expect(dialog).not.toBeVisible();
 });
 
 test('unavailable draft storage keeps inputs and blocks a submission from losing edits', async ({

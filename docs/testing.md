@@ -23,7 +23,7 @@ corepack pnpm test:perf
 
 Workers tests use local workerd, D1, R2 and SQLite Durable Objects. They cover authorization, tenant isolation when another board's column or card IDs are reused, session/key races, atomic rollback, quotas, UUID deduplication, field conflicts, ordering, replay, hibernation, private attachment access, and comment edits and removals by authors, owners and other members. Retention and restore tests exercise retries, compaction boundaries, staging cleanup and unchanged source data.
 
-React tests cover recovery controls, disabled attachments, pending and conflicting field states, receipt-bound move announcements, pagination retries, irreversible-action guards and the comment edit and delete controls. ESLint compatibility probes verify that real React and accessibility errors remain detectable.
+React tests cover recovery controls, disabled attachments, pending and conflicting field states, receipt-bound move announcements, pagination retries, irreversible-action guards, the comment edit and delete controls, and the card dialog's base revisions, draft writes and focus. ESLint compatibility probes verify that real React and accessibility errors remain detectable.
 
 The two-browser scenario creates Alice and Bob, invites a teammate, checks ordered updates and presence, moves a card, resolves a stale edit, reconnects, comments, uploads a local file and verifies a private export. Browser page errors fail the scenario. A second two-browser scenario edits and deletes a comment while a teammate watches, and restores an unfinished edit from a saved draft. See the [walkthrough](realtime-walkthrough.md), [keyboard checks](interface.md), [retention limits](event-retention.md) and [performance reproduction](snapshot-performance.md).
 

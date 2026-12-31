@@ -68,7 +68,22 @@ for (const mode of [
     ).toBeLessThanOrEqual(
       await dialog.evaluate((element) => element.clientWidth),
     );
+    // Status texts appear while typing; the fields must not move under it.
+    const fieldTops = () =>
+      dialog.evaluate(async (element) => {
+        await Promise.all(element.getAnimations().map((item) => item.finished));
+        const content = element.querySelector('.card-detail-content')!;
+        return [...content.querySelectorAll('form :is(input, textarea)')].map(
+          (field) =>
+            Math.round(field.getBoundingClientRect().top + content.scrollTop),
+        );
+      });
+    const tops = await fieldTops();
     await dialog.getByLabel('Title', { exact: true }).fill(`${title} edited`);
+    await expect(
+      dialog.getByRole('status', { name: 'Draft status' }),
+    ).toHaveText('Draft saved on this device.');
+    expect(await fieldTops()).toEqual(tops);
     // Chromium does not let a page cancel a second Escape in a row, so the
     // dialog has to come back with the same question. An assertion in between
     // would count as user activation and hide that.
@@ -106,6 +121,17 @@ for (const mode of [
     await page.getByRole('button', { name: 'Activity', exact: true }).click();
     await expect(activity).not.toBeVisible();
     await opener.focus();
+    await page.keyboard.press('Enter');
+    // The card gets a new button in its new column, and focus returns to that.
+    await dialog
+      .getByRole('combobox', { name: 'Move to' })
+      .selectOption({ label: 'In Progress' });
+    await expect(
+      dialog.getByRole('status', { name: 'Card movement' }),
+    ).toHaveText(`Moved ${title} to In Progress.`);
+    await close.click();
+    await expect(dialog).not.toBeVisible();
+    await expect(opener).toBeFocused();
     await page.keyboard.press('Enter');
     const archive = dialog.getByRole('button', {
       name: 'Archive card',
@@ -262,12 +288,14 @@ test('card comment indicator reflects the actual comments and locale', async ({
   await expect(surface.getByRole('img', { name: /comment/ })).toHaveCount(0);
   await card.click();
   await page.getByLabel('Add a comment').fill('First comment');
-  await page.getByRole('button', { name: 'Post comment' }).click();
+  await page.getByRole('button', { name: 'Post comment' }).press('Enter');
   await expect(
     page.getByRole('dialog').locator('li').getByText('First comment', {
       exact: true,
     }),
   ).toBeVisible();
+  // Posting disables the controls for a moment, which must not lose focus.
+  await expect(page.getByLabel('Add a comment')).toBeFocused();
   await page.getByRole('button', { name: 'Close card' }).click();
   await expect(
     surface.getByRole('img', { name: '1 comment(s)' }),

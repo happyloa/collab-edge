@@ -123,12 +123,19 @@ it('asks before deleting and lets a workspace owner delete others’ comments', 
     1,
   );
 
-  fireEvent.click(buttons[1]);
+  fireEvent.click(buttons[1], { detail: 1 });
+  // The second half of a double-click has not read the question.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Confirm delete comment' }),
+    { detail: 2 },
+  );
   expect(submit).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(
     screen.queryByRole('button', { name: 'Confirm delete comment' }),
   ).not.toBeInTheDocument();
+  // Cancel is gone, so focus belongs on the button beside it.
+  expect(buttons[1]).toHaveFocus();
 
   fireEvent.click(screen.getAllByRole('button', { name: 'Delete comment' })[1]);
   fireEvent.click(
@@ -149,17 +156,32 @@ it('shows edited and imported comments without edit controls where they do not a
   render(
     <Harness
       submit={vi.fn()}
-      comments={[{ ...mine, editedAt: '2026-11-02T00:00:00Z' }, imported]}
+      comments={[
+        { ...mine, editedAt: '2026-11-02T00:00:00Z' },
+        imported,
+        {
+          ...imported,
+          id: 'unnamed',
+          importedAuthorName: '9f258724-c4ed-4e86-9c29-c64e31d881d6',
+        },
+      ]}
     />,
   );
   expect(screen.getByText('Edited')).toBeInTheDocument();
+  expect(
+    screen.getByText('Imported author: Carol (unverified)'),
+  ).toBeInTheDocument();
+  // The restore stores an ID for an author the file does not name.
+  expect(
+    screen.getByText('Imported author: Former member (unverified)'),
+  ).toBeInTheDocument();
   // The imported comment can be deleted by its importer but not rewritten.
   expect(screen.getAllByRole('button', { name: 'Edit comment' })).toHaveLength(
     1,
   );
   expect(
     screen.getAllByRole('button', { name: 'Delete comment' }),
-  ).toHaveLength(2);
+  ).toHaveLength(3);
   cleanup();
   render(<Harness submit={vi.fn()} readOnly />);
   expect(screen.queryByRole('button')).not.toBeInTheDocument();

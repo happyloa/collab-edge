@@ -70,9 +70,9 @@ export class DraftError extends Error {
 }
 export function draftErrorMessage(error: unknown) {
   if (error instanceof DraftError && error.reason === 'account-changed')
-    return 'The account changed. This tab cannot save drafts on this device.';
+    return 'The account changed. Sign in to the original account again and reconnect the board to save here.';
   if (error instanceof DraftError && error.reason === 'full')
-    return 'Draft storage is full. Remove an older draft or keep this tab open.';
+    return 'Draft storage is full. Remove older drafts here or on your other boards, or keep this tab open.';
   return 'Draft storage is unavailable. Keep this tab open or copy your edits.';
 }
 

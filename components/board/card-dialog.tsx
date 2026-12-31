@@ -1,5 +1,6 @@
 'use client';
 import {
+  Children,
   useState,
   useRef,
   useEffect,
@@ -8,12 +9,22 @@ import {
   type ReactNode,
 } from 'react';
 import { RefreshCw, X } from 'lucide-react';
+import { isDoubleClick } from '../ui/confirm-button';
 import { useI18n } from '../ui/i18n';
 import { ApiErrorNotice } from '../ui/api-error-notice';
 import { ApiError } from '../../src/lib/api-client';
 import { Attachments } from './attachments';
-import { CommentList, reportBlank, type CommentEdit } from './comment-list';
-import { cardFieldStatus, type CardField } from './card-field-status';
+import {
+  CommentList,
+  UnsentHint,
+  reportBlank,
+  type CommentEdit,
+} from './comment-list';
+import {
+  cardFields,
+  cardFieldStatus,
+  type CardField,
+} from './card-field-status';
 import type { Pending } from '../../src/realtime/socket-client';
 import type { Snapshot, Command } from '../../src/realtime/protocol';
 import { byPosition } from '../../src/realtime/board-reducer';
@@ -28,10 +39,29 @@ import {
 } from '../../src/drafts/store';
 type Card = Snapshot['cards'][number];
 type People = { id: string; name: string }[];
+
+/** What this card's own creation and edits still waiting for the server set. */
+function unconfirmedWrites(pending: Pending[], cardId: string) {
+  const writes: { id: string; fields: Partial<DraftFields> }[] = [];
+  for (const { state, mutation } of pending) {
+    const { command } = mutation;
+    if (
+      state === 'pending' &&
+      (command.type === 'card.create' || command.type === 'card.update') &&
+      command.payload.id === cardId
+    )
+      writes.push({
+        id: mutation.clientMutationId,
+        // The server trims titles.
+        fields: { ...command.payload, title: command.payload.title?.trim() },
+      });
+  }
+  return writes;
+}
 export function CardDialog({
   initial,
   state,
-  readOnly,
+  readOnly: boardReadOnly,
   mutate,
   close,
   people,
@@ -76,6 +106,8 @@ export function CardDialog({
   const archiveButton = useRef<HTMLButtonElement>(null);
   const commentField = useRef<HTMLTextAreaElement>(null);
   const returnFocus = useRef<Element | null>(null);
+  const busyFocus = useRef<Element | null>(null);
+  const focusVersion = useRef(0);
   const editFormId = useId();
   const [restored] = useState(() => {
     const current: DraftFields = {
@@ -88,7 +120,7 @@ export function CardDialog({
       ? restoreCardDraft(restoredDraft, current)
       : { original: current, fields: current };
   });
-  const original = restored.original;
+  const [original, setOriginal] = useState(restored.original);
   const [draftId] = useState(() => restoredDraft?.id ?? crypto.randomUUID());
   const [title, setTitle] = useState(restored.fields.title);
   const [description, setDescription] = useState(restored.fields.description);
@@ -100,6 +132,7 @@ export function CardDialog({
   const [commentEdit, setCommentEdit] = useState<CommentEdit | null>(
     restoredDraft?.commentEdit ?? null,
   );
+  const [showUnsent, setShowUnsent] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [base] = useState(restoredDraft?.baseRevision ?? state.board.revision);
@@ -116,6 +149,7 @@ export function CardDialog({
   const [settledStatus, setSettledStatus] = useState(saveStatus);
   const writes = useRef(Promise.resolve());
   const nextDraft = useRef<CardDraft | 'remove' | null>(null);
+  const latestDraft = useRef<CardDraft | null>(null);
   const writing = useRef(false);
   const comments = state.comments.filter((item) => item.cardId === initial.id);
   // An edit whose comment has since been deleted still holds unsent text.
@@ -132,6 +166,42 @@ export function CardDialog({
     commentEditDirty;
   const currentCard =
     state.cards.find((card) => card.id === initial.id) ?? initial;
+  // A teammate can archive the card meanwhile. The user's own archive closes
+  // the dialog, so it changes nothing here first.
+  const archived =
+    currentCard.archived &&
+    !pending.some(
+      ({ state, mutation: { command } }) =>
+        state === 'pending' &&
+        command.type === 'card.archive' &&
+        command.payload.id === initial.id,
+    );
+  const readOnly = boardReadOnly || archived;
+  // Until these are confirmed there is no revision a further edit could name
+  // without conflicting with them.
+  const held = unconfirmedWrites(pending, initial.id).length > 0;
+  const awaited = useRef<ReturnType<typeof unconfirmedWrites>>([]);
+  /**
+   * The revision an edit of these fields starts from: the current one while the
+   * card still holds what the form started with, so that the user's own earlier
+   * changes cannot conflict, and otherwise the one the form was opened at.
+   */
+  const baseOf = (fields: readonly CardField[]) =>
+    fields.every(
+      (field) => (currentCard[field] || null) === (original[field] || null),
+    )
+      ? state.board.revision
+      : base;
+  const draftStatus = !dirty
+    ? ''
+    : (saveStatus === 'Saving draft on this device…' && settledStatus) ||
+      saveStatus ||
+      'Draft storage is unavailable. Keep this tab open or copy your edits.';
+  const draftFailed = ![
+    '',
+    'Saving draft on this device…',
+    'Draft saved on this device.',
+  ].includes(draftStatus);
   const fieldStatusId = (field: CardField) => `${editFormId}-${field}-status`;
   function fieldStatus(field: CardField, value: string | null) {
     const status = cardFieldStatus({
@@ -144,23 +214,52 @@ export function CardDialog({
       saveStatus,
     });
     // The settled state is the normal case; only say it to screen readers and
-    // keep the visible line for drafts, pending saves and conflicts.
+    // use the visible line for drafts, pending saves and conflicts. Its space
+    // is always kept, so the fields below stay still while someone types.
     return (
       <span
         id={fieldStatusId(field)}
-        className={
-          status === 'Server-confirmed value.'
-            ? 'sr-only'
-            : 'block text-xs font-normal text-muted'
-        }
+        className="-mt-1 block min-h-4 text-xs font-normal text-muted"
       >
-        {t(status)}
+        <span
+          className={
+            status === 'Server-confirmed value.' ? 'sr-only' : undefined
+          }
+        >
+          {t(status)}
+        </span>
       </span>
     );
   }
   useEffect(() => {
-    if (readOnly) return;
-    if (!draftLease) return;
+    const writes = unconfirmedWrites(pending, initial.id);
+    const confirmed: Partial<DraftFields> = {};
+    for (const { id, fields } of awaited.current)
+      if (!pending.some((item) => item.mutation.clientMutationId === id))
+        for (const field of cardFields)
+          // A newer value from a teammate has to be seen first.
+          if (
+            fields[field] !== undefined &&
+            fields[field] === currentCard[field]
+          )
+            Object.assign(confirmed, { [field]: fields[field] });
+    awaited.current = writes;
+    if (Object.keys(confirmed).length === 0) return;
+    // An own change confirmed while the dialog is open, such as one retried
+    // from here, is what the form continues from.
+    setOriginal((previous) => ({ ...previous, ...confirmed }));
+    const follow =
+      (field: CardField) =>
+      (value: string): string =>
+        field in confirmed && (value || null) === (original[field] || null)
+          ? (confirmed[field] ?? '')
+          : value;
+    setTitle(follow('title'));
+    setDescription(follow('description'));
+    setAssigneeId(follow('assigneeId'));
+    setDueDate(follow('dueDate'));
+  }, [pending, currentCard, initial.id, original]);
+  useEffect(() => {
     const draft: CardDraft = {
       kind: 'card',
       version: 1,
@@ -180,6 +279,9 @@ export function CardDialog({
       ...(commentEditDirty && commentEdit ? { commentEdit } : {}),
       updatedAt: Date.now(),
     };
+    latestDraft.current = draft;
+    if (readOnly) return;
+    if (!draftLease) return;
     setSaveStatus('Saving draft on this device…');
     nextDraft.current = dirty ? draft : 'remove';
     if (writing.current) return;
@@ -242,9 +344,8 @@ export function CardDialog({
       '.card-detail-content',
     );
     if (!content) return;
-    let focusVersion = 0;
     function revealField(event: FocusEvent) {
-      const version = ++focusVersion;
+      const version = (focusVersion.current += 1);
       const field = event
         .composedPath()
         .find(
@@ -255,7 +356,7 @@ export function CardDialog({
       if (!field) return;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
-          if (version !== focusVersion || !field.isConnected) return;
+          if (version !== focusVersion.current || !field.isConnected) return;
           const bounds = field.getBoundingClientRect();
           const viewport = content!.getBoundingClientRect();
           if (
@@ -273,7 +374,7 @@ export function CardDialog({
     // WebKit date editors can emit focus without React's delegated focusin.
     content.addEventListener('focus', revealField, true);
     return () => {
-      focusVersion++;
+      focusVersion.current += 1;
       content.removeEventListener('focus', revealField, true);
     };
   }, []);
@@ -286,12 +387,56 @@ export function CardDialog({
     return () => {
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected)
         previousFocus.focus();
-      else document.querySelector<HTMLElement>('[data-board-heading]')?.focus();
+      // A card that changed column has a new button, beside its move handle.
+      else
+        (
+          document
+            .querySelector(`[data-card-handle="${initial.id}"]`)
+            ?.parentElement?.querySelector('button') ??
+          document.querySelector<HTMLElement>('[data-board-heading]')
+        )?.focus();
     };
-  }, []);
+  }, [initial.id]);
+  // Controls that were disabled or removed have dropped focus out of the modal.
+  useEffect(() => {
+    if (busy) return;
+    const previous = busyFocus.current;
+    busyFocus.current = null;
+    if (document.activeElement !== document.body) return;
+    if (previous instanceof HTMLElement && previous.isConnected)
+      previous.focus();
+    else
+      dialog.current
+        ?.querySelector<HTMLElement>('[data-card-dialog-close]')
+        ?.focus();
+  }, [busy, readOnly]);
+  // Someone writing a comment may have scrolled past the place for notices.
+  const notices = Children.count(attention) + Number(archived);
+  useEffect(() => {
+    const content = dialog.current?.querySelector('.card-detail-content');
+    if (!content || notices === 0) return;
+    // Not after all to the field that has just been given focus.
+    focusVersion.current += 1;
+    content.scrollTop = 0;
+  }, [notices]);
   useEffect(() => {
     if (confirmClose) closeGuard.current?.focus();
   }, [confirmClose]);
+  /** Why the buttons beside it do not work yet; it takes no space of its own. */
+  function heldStatus(className = '') {
+    return (
+      <p
+        role="status"
+        className={`min-w-0 flex-1 self-center text-xs text-muted ${className}`}
+      >
+        {held && !busy && t('Waiting for server confirmation.')}
+      </p>
+    );
+  }
+  function startBusy() {
+    busyFocus.current = document.activeElement;
+    setBusy(true);
+  }
   function requestClose() {
     if (busy) return;
     if (dirty) {
@@ -347,22 +492,26 @@ export function CardDialog({
     }
   }
   async function discardAndClose() {
-    setBusy(true);
-    try {
-      await writes.current.catch(() => {});
-      if (draftLease) await removeDraft(draftLease, draftId);
-      close();
-    } catch (error) {
-      setSaveStatus(draftErrorMessage(error));
-    } finally {
-      setBusy(false);
-    }
+    startBusy();
+    await writes.current.catch(() => {});
+    // The user gave the text up, so a failed delete must not keep the dialog
+    // open. Changing accounts has already deleted the draft; otherwise it
+    // expires or can be discarded from the board.
+    if (draftLease) await removeDraft(draftLease, draftId).catch(() => {});
+    close();
+    setBusy(false);
   }
   async function keepAndClose() {
-    setBusy(true);
+    startBusy();
     try {
       if (!draftLease) throw new Error('Storage unavailable');
-      await writes.current;
+      await writes.current.catch(() => {});
+      // Another tab may have discarded the stored copy since the last write.
+      if (dirty && latestDraft.current)
+        await saveDraft(draftLease, {
+          ...latestDraft.current,
+          updatedAt: Date.now(),
+        });
       close();
     } catch (error) {
       setSaveStatus(draftErrorMessage(error));
@@ -391,7 +540,7 @@ export function CardDialog({
       className="motion-dialog card-detail-dialog m-auto max-h-[calc(100dvh_-_1rem)] w-[calc(100%_-_1rem)] max-w-xl overflow-hidden rounded-2xl border border-border bg-surface p-0 text-foreground shadow-float backdrop:bg-black/40 open:flex open:flex-col lg:max-w-4xl"
     >
       <div className="card-detail-content min-h-0 overflow-auto p-5 sm:p-7">
-        <div className="mb-5 flex items-center gap-1 border-b border-border pb-3">
+        <div className="flex items-center gap-1 border-b border-border pb-3">
           <h2 id="card-dialog-title" className="eyebrow mr-auto">
             {t('CARD DETAILS')}
           </h2>
@@ -421,21 +570,27 @@ export function CardDialog({
             <X size={20} />
           </button>
         </div>
-        {attention}
-        {dirty && (
-          <p
-            role="status"
-            aria-label={t('Draft status')}
-            className="notice attention mb-4 text-sm"
-          >
+        {/* The routine status fits the gap above the title, so the fields do
+            not move when the first character is typed. */}
+        <p
+          role="status"
+          aria-label={t('Draft status')}
+          className={
+            draftFailed
+              ? 'notice attention my-4'
+              : 'min-h-7 py-1.5 text-xs text-muted'
+          }
+        >
+          {t(draftStatus)}
+        </p>
+        {archived && !busy && (
+          <p role="status" className="notice attention mb-4">
             {t(
-              (saveStatus === 'Saving draft on this device…' &&
-                settledStatus) ||
-                saveStatus ||
-                'Draft storage is unavailable. Keep this tab open or copy your edits.',
+              'This card was archived. It can be restored from Archived cards.',
             )}
           </p>
         )}
+        {attention}
         {confirmClose && (
           <div
             ref={closeGuard}
@@ -479,7 +634,7 @@ export function CardDialog({
           <div className="min-w-0">
             <form
               id={editFormId}
-              className="space-y-5"
+              className="space-y-2.5"
               onSubmit={async (e) => {
                 e.preventDefault();
                 const payload: {
@@ -489,19 +644,38 @@ export function CardDialog({
                   assigneeId?: string | null;
                   dueDate?: string | null;
                 } = { id: initial.id };
-                if (title !== original.title) payload.title = title;
+                if (title !== original.title) payload.title = title.trim();
                 if (description !== original.description)
                   payload.description = description;
                 if ((assigneeId || null) !== original.assigneeId)
                   payload.assigneeId = assigneeId || null;
                 if ((dueDate || null) !== (original.dueDate || null))
                   payload.dueDate = dueDate || null;
-                if (Object.keys(payload).length === 1) return;
-                if (busy) return;
-                setBusy(true);
+                if (busy || held) return;
+                const changed = cardFields.filter((field) => field in payload);
+                if (changed.length === 0) {
+                  if (!dirty) {
+                    requestClose();
+                    return;
+                  }
+                  setShowUnsent(true);
+                  (commentEditDirty
+                    ? dialog.current?.querySelector<HTMLElement>(
+                        '[data-comment-editor]',
+                      )
+                    : commentField.current
+                  )?.focus();
+                  return;
+                }
+                startBusy();
                 setSubmittingFields(true);
                 try {
-                  if (await mutate({ type: 'card.update', payload }, base)) {
+                  if (
+                    await mutate(
+                      { type: 'card.update', payload },
+                      baseOf(changed),
+                    )
+                  ) {
                     // The socket queue is durable before clearing the form draft.
                     await writes.current;
                     if (comment === '' && !commentEditDirty) {
@@ -575,7 +749,7 @@ export function CardDialog({
                 />
                 {fieldStatus('description', description)}
               </label>
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid gap-x-5 gap-y-2.5 sm:grid-cols-2">
                 <label className="field">
                   {t('Assignee')}
                   <select
@@ -603,10 +777,15 @@ export function CardDialog({
                     type="date"
                     aria-label={t('Due date')}
                     aria-describedby={fieldStatusId('dueDate')}
+                    // Date inputs otherwise take years of up to six digits.
+                    max="9999-12-31"
                     readOnly={readOnly}
                     disabled={busy}
                     value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
+                    onChange={(e) => {
+                      if (!e.target.validity.rangeOverflow)
+                        setDueDate(e.target.value);
+                    }}
                   />
                   {fieldStatus('dueDate', dueDate || null)}
                 </label>
@@ -616,24 +795,26 @@ export function CardDialog({
                   <button
                     type="submit"
                     className="button card-desktop-save"
-                    disabled={busy}
+                    disabled={busy || held}
                   >
                     {t('Save changes')}
                   </button>
+                  {heldStatus('max-sm:hidden')}
                   <button
                     ref={archiveButton}
                     type="button"
                     className="text-sm text-destructive"
-                    disabled={busy}
-                    onClick={async () => {
+                    disabled={busy || held}
+                    onClick={async (event) => {
                       if (!confirmArchive) {
                         setConfirmArchive(true);
                         return;
                       }
+                      if (isDoubleClick(event)) return;
                       if (
                         await mutate(
                           { type: 'card.archive', payload: { id: initial.id } },
-                          base,
+                          baseOf(cardFields),
                         )
                       )
                         // Only queued so far: a rejected archive must not
@@ -708,7 +889,7 @@ export function CardDialog({
                         state.cards.find((card) => card.id === initial.id)
                           ?.columnId ?? initial.columnId;
                       movePending.current = true;
-                      setBusy(true);
+                      startBusy();
                       try {
                         await moveCard({
                           type: 'card.move',
@@ -790,11 +971,14 @@ export function CardDialog({
                 revision={state.board.revision}
                 edit={commentEdit}
                 onEdit={setCommentEdit}
+                showUnsent={showUnsent}
                 submit={async (command, baseRevision) => {
                   if (busy) return false;
-                  setBusy(true);
+                  startBusy();
                   try {
-                    return await mutate(command, baseRevision);
+                    const sent = await mutate(command, baseRevision);
+                    if (sent) setShowUnsent(false);
+                    return sent;
                   } finally {
                     setBusy(false);
                   }
@@ -823,7 +1007,9 @@ export function CardDialog({
                         );
                       return;
                     }
-                    setBusy(true);
+                    // Ready for the next comment once this one is on its way.
+                    commentField.current?.focus();
+                    startBusy();
                     if (
                       await mutate({
                         type: 'comment.create',
@@ -833,8 +1019,10 @@ export function CardDialog({
                           body: comment,
                         },
                       })
-                    )
+                    ) {
                       setComment('');
+                      setShowUnsent(false);
+                    }
                     setBusy(false);
                   }}
                 >
@@ -851,13 +1039,16 @@ export function CardDialog({
                       disabled={busy}
                     />
                   </label>
-                  <button
-                    type="submit"
-                    className="button secondary mt-3"
-                    disabled={busy}
-                  >
-                    {t('Post comment')}
-                  </button>
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <button
+                      type="submit"
+                      className="button secondary"
+                      disabled={busy}
+                    >
+                      {t('Post comment')}
+                    </button>
+                    {showUnsent && comment && <UnsentHint />}
+                  </div>
                 </form>
               )}
             </section>
@@ -877,7 +1068,7 @@ export function CardDialog({
             type="submit"
             form={editFormId}
             className="button"
-            disabled={busy}
+            disabled={busy || held}
           >
             {t('Save changes')}
           </button>
@@ -889,6 +1080,7 @@ export function CardDialog({
           >
             {t('Cancel')}
           </button>
+          {heldStatus()}
         </div>
       )}
     </dialog>

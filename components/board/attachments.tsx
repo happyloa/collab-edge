@@ -1,4 +1,5 @@
 'use client';
+import { focusConfirmButton, isDoubleClick } from '../ui/confirm-button';
 import { useI18n } from '../ui/i18n';
 import { useRef, useState } from 'react';
 import { api } from '../ui/providers';
@@ -69,9 +70,9 @@ export function Attachments({
                     type="button"
                     className={`text-destructive ${confirmDelete === a.id ? 'font-semibold' : ''}`}
                     disabled={busy}
-                    onClick={() => {
-                      if (confirmDelete === a.id) void remove(a.id);
-                      else setConfirmDelete(a.id);
+                    onClick={(event) => {
+                      if (confirmDelete !== a.id) setConfirmDelete(a.id);
+                      else if (!isDoubleClick(event)) void remove(a.id);
                     }}
                   >
                     {t(
@@ -82,7 +83,10 @@ export function Attachments({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => setConfirmDelete(null)}
+                      onClick={(event) => {
+                        focusConfirmButton(event.currentTarget);
+                        setConfirmDelete(null);
+                      }}
                     >
                       {t('Cancel')}
                     </button>
