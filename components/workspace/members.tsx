@@ -164,6 +164,7 @@ export function Members({
                 defaultValue={detail.workspace.name}
                 key={id}
                 required
+                pattern=".*\S.*"
                 maxLength={80}
               />
             </label>

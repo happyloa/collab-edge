@@ -81,6 +81,8 @@ test('a board draft survives session expiry and sign-in in another tab', async (
   };
   await page.getByLabel('Upload a file').setInputFiles(file);
   await expect(pageAlert(page)).toContainText('Please sign in');
+  // A kept value would swallow the change event when the same file is retried.
+  await expect(page.getByLabel('Upload a file')).toHaveValue('');
   const popupPromise = page.waitForEvent('popup');
   await page
     .getByRole('link', { name: 'Sign in in another tab', exact: true })

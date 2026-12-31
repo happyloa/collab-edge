@@ -64,6 +64,7 @@ export function AuthForm({
               disabled={!hydrated}
               autoComplete="name"
               required
+              pattern=".*\S.*"
               maxLength={80}
               {...register('name')}
             />

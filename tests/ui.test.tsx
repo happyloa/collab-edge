@@ -74,6 +74,43 @@ it('rejects oversize uploads before sending their bytes', async () => {
   expect(fetch).not.toHaveBeenCalled();
   fetch.mockRestore();
 });
+it('asks before removing a file and drops an earlier error once it is gone', async () => {
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockRejectedValueOnce(new Error('Delete failed'))
+    .mockResolvedValueOnce(Response.json({ ok: true }));
+  render(
+    <Attachments
+      cardId="card"
+      readOnly={false}
+      enabled
+      items={[
+        {
+          id: 'file',
+          cardId: 'card',
+          boardId: 'board',
+          filename: 'notes.txt',
+          mime: 'text/plain',
+          size: 20,
+          actorId: 'alice',
+          createdAt: '',
+        },
+      ]}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm remove file' }));
+  expect(await screen.findByRole('alert')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm remove file' }));
+  expect(await screen.findByRole('button', { name: 'Remove' })).toBeEnabled();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Attachments' })).toHaveFocus();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  fetch.mockRestore();
+});
 it('explains disabled attachments before an editor can select a file', () => {
   render(<Attachments cardId="card" readOnly={false} items={[]} />);
   expect(

@@ -4,6 +4,13 @@ import { requireUser, boardAccess } from '../../../../../src/auth/session';
 import { route, unwrapResult } from '../../../../../src/lib/http';
 import { assert, AppError } from '../../../../../src/lib/errors';
 import { uploadMetadata } from '../../../../../src/validation/uploads';
+function requestedFilename(request: Request) {
+  try {
+    return decodeURIComponent(request.headers.get('x-filename') ?? '');
+  } catch {
+    throw new AppError(400, 'Invalid request payload');
+  }
+}
 export const POST = route(async (request) => {
   const user = await requireUser(request);
   const cardId = z
@@ -20,7 +27,7 @@ export const POST = route(async (request) => {
     'Attachments are disabled in this cost-limited environment',
   );
   const meta = uploadMetadata.parse({
-    filename: decodeURIComponent(request.headers.get('x-filename') ?? ''),
+    filename: requestedFilename(request),
     mime: request.headers.get('content-type'),
     size: Number(request.headers.get('content-length')),
   });

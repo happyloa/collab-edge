@@ -1,6 +1,6 @@
 'use client';
 import { useI18n } from '../ui/i18n';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../ui/providers';
 import type { Snapshot } from '../../src/realtime/protocol';
 import { asError } from '../../src/lib/api-client';
@@ -22,9 +22,29 @@ export function Attachments({
 
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  async function remove(id: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/attachments/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      setConfirmDelete(null);
+      // The file leaves the list; keep focus in the dialog.
+      heading.current?.focus();
+    } catch (e) {
+      setError(asError(e, 'Delete failed'));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <section className="mt-8 border-t border-border pt-6">
-      <h2 className="font-semibold">{t('Attachments')}</h2>
+      <h2 ref={heading} tabIndex={-1} className="font-semibold">
+        {t('Attachments')}
+      </h2>
       <ul className="my-4 space-y-3">
         {items
           .filter((a) => a.cardId === cardId)
@@ -44,23 +64,30 @@ export function Attachments({
                 <span className="break-all text-muted">{a.filename}</span>
               )}
               {!readOnly && enabled && (
-                <button
-                  className="text-xs text-destructive"
-                  onClick={async () => {
-                    try {
-                      await api(
-                        `/api/attachments/${encodeURIComponent(a.id)}`,
-                        {
-                          method: 'DELETE',
-                        },
-                      );
-                    } catch (e) {
-                      setError(asError(e, 'Delete failed'));
-                    }
-                  }}
-                >
-                  {t('Remove')}
-                </button>
+                <div className="flex shrink-0 flex-wrap items-center gap-4 text-xs">
+                  <button
+                    type="button"
+                    className={`text-destructive ${confirmDelete === a.id ? 'font-semibold' : ''}`}
+                    disabled={busy}
+                    onClick={() => {
+                      if (confirmDelete === a.id) void remove(a.id);
+                      else setConfirmDelete(a.id);
+                    }}
+                  >
+                    {t(
+                      confirmDelete === a.id ? 'Confirm remove file' : 'Remove',
+                    )}
+                  </button>
+                  {confirmDelete === a.id && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmDelete(null)}
+                    >
+                      {t('Cancel')}
+                    </button>
+                  )}
+                </div>
               )}
             </li>
           ))}
@@ -102,7 +129,8 @@ export function Attachments({
             disabled={busy}
             accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"
             onChange={async (e) => {
-              const file = e.target.files?.[0];
+              const input = e.target;
+              const file = input.files?.[0];
               if (!file) return;
               setBusy(true);
               setError(null);
@@ -123,6 +151,8 @@ export function Attachments({
               } catch (e) {
                 setError(asError(e, 'Upload failed'));
               } finally {
+                // Picking the same file again only fires change once cleared.
+                input.value = '';
                 setBusy(false);
               }
             }}

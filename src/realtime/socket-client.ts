@@ -353,6 +353,8 @@ export function useBoard(
     const online = () => {
       if (!socket.current || socket.current.readyState === WebSocket.CLOSED) {
         clearTimeout(retry);
+        // The network just came back, so earlier failures say nothing about it.
+        attempt = 0;
         connect();
       }
     };
