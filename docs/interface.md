@@ -18,8 +18,10 @@ Escape requests closure. Unsaved fields or an unposted comment require choosing 
 
 ## Board
 
-Each card has a move handle: Space picks it up, arrow keys move it (left and right jump between columns), Space drops it and Escape cancels. Screen readers hear the picked-up card, the destination and the confirmed result. Columns can be renamed, moved and removed from **Column options**.
+Each card has a move handle: Space picks it up, arrow keys move it (left and right jump between columns), Space drops it and Escape cancels. Screen readers hear the picked-up card, the destination and the confirmed result. Columns can be renamed, moved and removed from **Column options**, which closes on Escape, on a press elsewhere or when another column's options open.
+
+A change waiting for the server is counted beside the workspace link, outside the page layout. Nothing above the columns may appear or disappear while a change is confirmed: the columns would move under a card being dragged and it would land in the wrong place.
 
 ## Verification and open items
 
-`e2e/board-accessibility.spec.ts` runs at 1280×720, and at 390×844 with reduced motion, in Chromium, Firefox and WebKit. It covers initial focus, tab boundaries, unsaved Escape confirmation, focus restoration and the archive fallback. `e2e/i18n.spec.ts` covers persistence, server-rendered Chinese, titles, the 404 page, fallback, retained drafts and active sockets. `e2e/theme.spec.ts` covers the system preference and the saved choice. Physical-device Safari, screen readers and a full WCAG audit have not been checked.
+`e2e/board-accessibility.spec.ts` runs at 1280×720, and at 390×844 with reduced motion, in Chromium, Firefox and WebKit. It covers initial focus, tab boundaries, unsaved Escape confirmation, focus restoration, the archive fallback and closing the column options. `e2e/i18n.spec.ts` covers persistence, server-rendered Chinese, titles, the 404 page, fallback, retained drafts and active sockets. `e2e/theme.spec.ts` covers the system preference and the saved choice. Physical-device Safari, screen readers and a full WCAG audit have not been checked.

@@ -363,3 +363,32 @@ test('card dialog handles blank text, file picker cancel, long words and moved c
     page.getByRole('button', { name: 'Confirm archive board' }),
   ).toBeFocused();
 });
+
+test('column options close on Escape, on a press elsewhere and when another opens', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try as Alice' }).click();
+  await expect(
+    page.getByRole('status', { name: 'Connection status' }),
+  ).toHaveText('Connected');
+  const column = (name: string) =>
+    page.getByRole('region', { name, exact: true });
+  const opener = (name: string) => column(name).getByLabel('Column options');
+  const action = (name: string) =>
+    column(name).getByRole('button', { name: 'Move right' });
+  await opener('Backlog').click();
+  await expect(action('Backlog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(action('Backlog')).toBeHidden();
+  await expect(opener('Backlog')).toBeFocused();
+  await opener('Backlog').click();
+  await expect(action('Backlog')).toBeVisible();
+  await page.getByRole('heading', { level: 1 }).click();
+  await expect(action('Backlog')).toBeHidden();
+  await opener('Backlog').press('Enter');
+  await expect(action('Backlog')).toBeVisible();
+  await opener('In Progress').press('Enter');
+  await expect(action('In Progress')).toBeVisible();
+  await expect(action('Backlog')).toBeHidden();
+});

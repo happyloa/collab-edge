@@ -1,5 +1,5 @@
 'use client';
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { DragOverlay, useDndContext, useDroppable } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -203,6 +203,56 @@ function Column({
   );
 }
 
+/**
+ * The options menu of a column. A bare `details` stays open until its summary
+ * is pressed again, so close it on Escape and on a press anywhere else.
+ */
+function ColumnOptions({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const press = (event: PointerEvent) => {
+      if (
+        details.current?.open &&
+        !details.current.contains(event.target as Node)
+      )
+        details.current.open = false;
+    };
+    // On the document: Safari does not focus a control that is clicked, so the
+    // key would not reach the menu itself.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !details.current?.open) return;
+      details.current.open = false;
+      details.current.querySelector('summary')?.focus();
+    };
+    document.addEventListener('pointerdown', press);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', press);
+      document.removeEventListener('keydown', escape);
+    };
+  }, []);
+  return (
+    <details
+      ref={details}
+      // Browsers keep at most one details of the same name open.
+      name="column-options"
+      className="column-options text-xs text-muted"
+    >
+      <summary
+        className="icon-button size-9 cursor-pointer list-none"
+        aria-label={t('Column options')}
+        title={t('Column options')}
+      >
+        <MoreHorizontal size={16} aria-hidden="true" />
+      </summary>
+      <div className="surface absolute top-full right-0 z-10 mt-1 w-64 p-3 shadow-float">
+        {children}
+      </div>
+    </details>
+  );
+}
+
 /** One column: its options, sortable cards and the form that adds a card. */
 export function BoardColumn({
   column,
@@ -238,83 +288,74 @@ export function BoardColumn({
         </h2>
         <span className="font-mono text-xs text-muted">{cards.length}</span>
         {!readOnly && (
-          <details className="column-options text-xs text-muted">
-            <summary
-              className="icon-button size-9 cursor-pointer list-none"
-              aria-label={t('Column options')}
-              title={t('Column options')}
+          <ColumnOptions>
+            <form
+              className="mb-3 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void mutate({
+                  type: 'column.rename',
+                  payload: {
+                    id: column.id,
+                    title: String(new FormData(e.currentTarget).get('title')),
+                  },
+                });
+              }}
             >
-              <MoreHorizontal size={16} aria-hidden="true" />
-            </summary>
-            <div className="surface absolute top-full right-0 z-10 mt-1 w-64 p-3 shadow-float">
-              <form
-                className="mb-3 flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void mutate({
-                    type: 'column.rename',
+              <input
+                aria-label={t('Rename {title}', {
+                  title: column.title,
+                })}
+                name="title"
+                defaultValue={column.title}
+                required
+                pattern=".*\S.*"
+                maxLength={160}
+              />
+              <button type="submit">{t('Save')}</button>
+            </form>
+            <div className="flex flex-wrap gap-3">
+              <button
+                disabled={index === 0}
+                onClick={() =>
+                  mutate({
+                    type: 'column.move',
                     payload: {
                       id: column.id,
-                      title: String(new FormData(e.currentTarget).get('title')),
+                      beforeId: columns[index - 1]?.id ?? null,
                     },
-                  });
-                }}
+                  })
+                }
               >
-                <input
-                  aria-label={t('Rename {title}', {
-                    title: column.title,
-                  })}
-                  name="title"
-                  defaultValue={column.title}
-                  required
-                  pattern=".*\S.*"
-                  maxLength={160}
-                />
-                <button type="submit">{t('Save')}</button>
-              </form>
-              <div className="flex flex-wrap gap-3">
-                <button
-                  disabled={index === 0}
-                  onClick={() =>
-                    mutate({
-                      type: 'column.move',
-                      payload: {
-                        id: column.id,
-                        beforeId: columns[index - 1]?.id ?? null,
-                      },
-                    })
-                  }
-                >
-                  {t('Move left')}
-                </button>
-                <button
-                  disabled={index === columns.length - 1}
-                  onClick={() =>
-                    mutate({
-                      type: 'column.move',
-                      payload: {
-                        id: column.id,
-                        beforeId: columns[index + 2]?.id ?? null,
-                      },
-                    })
-                  }
-                >
-                  {t('Move right')}
-                </button>
-                <button
-                  className="text-destructive"
-                  onClick={() =>
-                    mutate({
-                      type: 'column.remove',
-                      payload: { id: column.id },
-                    })
-                  }
-                >
-                  {t('Remove empty column')}
-                </button>
-              </div>
+                {t('Move left')}
+              </button>
+              <button
+                disabled={index === columns.length - 1}
+                onClick={() =>
+                  mutate({
+                    type: 'column.move',
+                    payload: {
+                      id: column.id,
+                      beforeId: columns[index + 2]?.id ?? null,
+                    },
+                  })
+                }
+              >
+                {t('Move right')}
+              </button>
+              <button
+                className="text-destructive"
+                onClick={() =>
+                  mutate({
+                    type: 'column.remove',
+                    payload: { id: column.id },
+                  })
+                }
+              >
+                {t('Remove empty column')}
+              </button>
             </div>
-          </details>
+          </ColumnOptions>
         )}
       </div>
       <SortableContext

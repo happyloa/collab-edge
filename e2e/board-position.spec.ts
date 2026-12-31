@@ -189,3 +189,41 @@ test('a tall card can be placed between shorter ones', async ({ page }) => {
     ),
   ).toHaveText(['B1', tall, 'B2', 'B3']);
 });
+
+test('the board stays in place while a change waits for confirmation', async ({
+  page,
+}) => {
+  let holding = false;
+  const held: (() => void)[] = [];
+  await page.routeWebSocket(/\/realtime\//, (socket) => {
+    socket.connectToServer().onMessage((message) => {
+      if (holding) held.push(() => socket.send(message));
+      else socket.send(message);
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try as Alice' }).click();
+  await expect(
+    page.getByRole('status', { name: 'Connection status' }),
+  ).toHaveText('Connected');
+  const top = async () =>
+    (await page.getByRole('region', { name: 'Board columns' }).boundingBox())!
+      .y;
+  const settled = await top();
+  holding = true;
+  await page
+    .getByLabel('New card in Backlog')
+    .fill(`Held ${crypto.randomUUID().slice(0, 8)}`);
+  await page
+    .getByRole('region', { name: 'Backlog', exact: true })
+    .getByRole('button', { name: 'Add card', exact: true })
+    .click();
+  // A shift here, or when the answer arrives, moves the drop targets of a drag.
+  const waiting = page.getByText('1 change(s) awaiting confirmation.');
+  await expect(waiting).toBeVisible();
+  expect(await top()).toBe(settled);
+  holding = false;
+  for (const deliver of held) deliver();
+  await expect(waiting).toHaveCount(0);
+  expect(await top()).toBe(settled);
+});

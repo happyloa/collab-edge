@@ -200,6 +200,9 @@ function Board({
     return counts;
   }, [state.comments]);
   const dragging = useCardDragging(state.cards, columns);
+  const savingCount = live.pending.filter(
+    (item) => item.state === 'pending',
+  ).length;
   const canExport = live.status === 'Connected' && live.pending.length === 0;
   const { exporting, exportError, exportBoard } = useBoardExport(
     state,
@@ -263,74 +266,78 @@ function Board({
           <ThemeToggle />
         </div>
       </header>
-      <div className="motion-reveal flex flex-wrap items-end justify-between gap-x-4 gap-y-3 px-4 pt-6 pb-4 sm:px-6">
-        <div className="min-w-0">
-          <Link
-            href="/workspaces"
-            className="mb-2 flex items-center gap-1 text-xs text-muted hover:text-foreground"
-          >
-            <ArrowLeft size={13} />
-            {t('Workspace')}
-          </Link>
-          <h1
-            data-board-heading
-            tabIndex={-1}
-            className="text-3xl font-semibold wrap-anywhere sm:text-4xl"
-          >
-            {state.board.name}
-          </h1>
-          <p className="mt-2 font-mono text-xs text-muted">
-            {t('{role} · Revision {revision}', {
-              role: t(live.role ?? initial.role),
-              revision: state.board.revision,
-            })}
-          </p>
-          {(live.status !== 'Connected' || live.pending.length > 0) && (
-            <p className="mt-2 text-sm text-muted">
-              {t('Connect and finish pending edits before exporting.')}
-            </p>
-          )}
-        </div>
-        <div className="-mx-3 flex flex-wrap items-center gap-1 whitespace-nowrap sm:mx-0">
-          {!readOnly && (
-            <button
-              ref={settingsButton}
-              className="button ghost"
-              onClick={() => setSettings({ ...state.board })}
-            >
-              <Settings2 size={16} aria-hidden="true" />
-              <span className="max-sm:sr-only">{t('Board settings')}</span>
-            </button>
-          )}
-          <button
-            className="button ghost"
-            aria-expanded={showActivity}
-            onClick={() => setShowActivity(!showActivity)}
-          >
-            <Activity size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">{t('Activity')}</span>
-          </button>
-          <button
-            className="button ghost"
-            onClick={exportBoard}
-            disabled={exporting || !canExport}
-            aria-busy={exporting}
-            title={t('Exports current board data without attachment files.')}
-          >
-            <Download size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">{t('Export board JSON')}</span>
-          </button>
-        </div>
-      </div>
       <main id="main-content" tabIndex={-1} className="px-4 pb-6 sm:px-6">
-        {live.pending.some((item) => item.state === 'pending') && (
-          <p className="notice mb-4" role="status">
-            {t('{count} change(s) awaiting confirmation.', {
-              count: live.pending.filter((item) => item.state === 'pending')
-                .length,
-            })}
-          </p>
-        )}
+        <div className="motion-reveal flex flex-wrap items-end justify-between gap-x-4 gap-y-3 pt-6 pb-4">
+          <div className="min-w-0">
+            <div className="relative mb-2 w-fit text-xs text-muted">
+              <Link
+                href="/workspaces"
+                className="flex items-center gap-1 hover:text-foreground"
+              >
+                <ArrowLeft size={13} />
+                {t('Workspace')}
+              </Link>
+              {/* Out of the layout: a board that shifts when a change is
+                confirmed drops a card being dragged in the wrong place. */}
+              <p
+                role="status"
+                className="absolute top-0 left-full ml-3 whitespace-nowrap"
+              >
+                {savingCount > 0 &&
+                  t('{count} change(s) awaiting confirmation.', {
+                    count: savingCount,
+                  })}
+              </p>
+            </div>
+            <h1
+              data-board-heading
+              tabIndex={-1}
+              className="text-3xl font-semibold wrap-anywhere sm:text-4xl"
+            >
+              {state.board.name}
+            </h1>
+            <p className="mt-2 font-mono text-xs text-muted">
+              {t('{role} · Revision {revision}', {
+                role: t(live.role ?? initial.role),
+                revision: state.board.revision,
+              })}
+            </p>
+          </div>
+          <div className="-mx-3 flex flex-wrap items-center gap-1 whitespace-nowrap sm:mx-0">
+            {!readOnly && (
+              <button
+                ref={settingsButton}
+                className="button ghost"
+                onClick={() => setSettings({ ...state.board })}
+              >
+                <Settings2 size={16} aria-hidden="true" />
+                <span className="max-sm:sr-only">{t('Board settings')}</span>
+              </button>
+            )}
+            <button
+              className="button ghost"
+              aria-expanded={showActivity}
+              onClick={() => setShowActivity(!showActivity)}
+            >
+              <Activity size={16} aria-hidden="true" />
+              <span className="max-sm:sr-only">{t('Activity')}</span>
+            </button>
+            <button
+              className="button ghost"
+              onClick={exportBoard}
+              disabled={exporting || !canExport}
+              aria-busy={exporting}
+              title={t(
+                canExport
+                  ? 'Exports current board data without attachment files.'
+                  : 'Connect and finish pending edits before exporting.',
+              )}
+            >
+              <Download size={16} aria-hidden="true" />
+              <span className="max-sm:sr-only">{t('Export board JSON')}</span>
+            </button>
+          </div>
+        </div>
         <ApiErrorNotice error={exportError} className="mb-4" />
         {(live.role ?? initial.role) === 'VIEWER' && (
           <p className="notice mb-4">
