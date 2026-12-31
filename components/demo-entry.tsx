@@ -3,6 +3,7 @@ import { useI18n } from './ui/i18n';
 import { useState } from 'react';
 import { api } from './ui/providers';
 import { useHydrated } from './ui/use-hydrated';
+import { useRestoredFocus } from './ui/use-restored-focus';
 import { asError } from '../src/lib/api-client';
 import { ApiErrorNotice } from './ui/api-error-notice';
 export function DemoEntry() {
@@ -10,6 +11,7 @@ export function DemoEntry() {
 
   const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
+  useRestoredFocus(busy);
   const [error, setError] = useState<Error | null>(null);
   return (
     <div className="mt-6">

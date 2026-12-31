@@ -12,6 +12,10 @@ import { Members } from '../components/workspace/members';
 import { ThemeToggle } from '../components/ui/theme';
 import { PasswordInput } from '../components/ui/password-input';
 import { ConnectionStatus } from '../components/ui/connection-status';
+import { Providers } from '../components/ui/providers';
+import { DemoEntry } from '../components/demo-entry';
+import { ExportButton } from '../components/board/export-button';
+import { Usage } from '../components/workspace/usage';
 afterEach(cleanup);
 it('announces the actual connection state without showing success while offline', () => {
   const { rerender } = render(<ConnectionStatus status="Connected" />);
@@ -170,6 +174,58 @@ it('gives focus back after a file request that had disabled the control', async 
     await waitFor(() => expect(control).toBeEnabled());
     expect(control).toHaveFocus();
   }
+  fetch.mockRestore();
+});
+it('gives focus back to a button that waits for its own request', async () => {
+  const usage = {
+    measuredAt: 0,
+    members: { used: 1, limit: 10 },
+    boards: { used: 0, limit: 5 },
+    boardUsage: [],
+    attachmentsEnabled: false,
+  };
+  let answer = Promise.withResolvers<void>();
+  answer.resolve();
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (url) => {
+      await answer.promise;
+      return String(url).endsWith('/usage')
+        ? Response.json(usage)
+        : new Response(null, { status: 503 });
+    });
+  const content = (exporting: boolean) => (
+    <Providers>
+      <DemoEntry />
+      <Usage workspaceId="workspace" />
+      <ExportButton ready exporting={exporting} onExport={() => {}} />
+    </Providers>
+  );
+  const { rerender } = render(content(false));
+  fireEvent.click(screen.getByRole('button', { name: 'Capacity and limits' }));
+  const refresh = await screen.findByRole('button', {
+    name: 'Refresh capacity',
+  });
+  for (const control of [
+    screen.getByRole('button', { name: 'Try as Alice' }),
+    refresh,
+  ]) {
+    answer = Promise.withResolvers<void>();
+    control.focus();
+    fireEvent.click(control);
+    await waitFor(() => expect(control).toBeDisabled());
+    // Unlike browsers, jsdom leaves focus on a control that gets disabled.
+    control.blur();
+    answer.resolve();
+    await waitFor(() => expect(control).toBeEnabled());
+    expect(control).toHaveFocus();
+  }
+  const exportBoard = screen.getByRole('button', { name: 'Export board JSON' });
+  exportBoard.focus();
+  rerender(content(true));
+  exportBoard.blur();
+  rerender(content(false));
+  expect(exportBoard).toHaveFocus();
   fetch.mockRestore();
 });
 it('neither removes a member nor leaves a workspace on a double-click', () => {

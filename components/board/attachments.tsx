@@ -1,7 +1,8 @@
 'use client';
 import { focusConfirmButton, isDoubleClick } from '../ui/confirm-button';
 import { useI18n } from '../ui/i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useRestoredFocus } from '../ui/use-restored-focus';
+import { useRef, useState } from 'react';
 import { api } from '../ui/providers';
 import type { Snapshot } from '../../src/realtime/protocol';
 import { asError } from '../../src/lib/api-client';
@@ -23,23 +24,12 @@ export function Attachments({
 
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
+  useRestoredFocus(busy);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const busyFocus = useRef<Element | null>(null);
-  // Disabling the control in use has dropped focus out of the dialog.
-  useEffect(() => {
-    const previous = busyFocus.current;
-    if (busy || document.activeElement !== document.body) return;
-    if (previous instanceof HTMLElement)
-      (previous.isConnected ? previous : heading.current)?.focus();
-  }, [busy]);
-  function startBusy() {
-    busyFocus.current = document.activeElement;
+  async function remove(id: string) {
     setBusy(true);
     setError(null);
-  }
-  async function remove(id: string) {
-    startBusy();
     try {
       await api(`/api/attachments/${encodeURIComponent(id)}`, {
         method: 'DELETE',
@@ -149,7 +139,8 @@ export function Attachments({
               const input = e.target;
               const file = input.files?.[0];
               if (!file) return;
-              startBusy();
+              setBusy(true);
+              setError(null);
               try {
                 if (file.size > 10 * 1024 * 1024)
                   throw new Error('Maximum file size is 10 MB');

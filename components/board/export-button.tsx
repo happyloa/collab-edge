@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { useI18n } from '../ui/i18n';
+import { useRestoredFocus } from '../ui/use-restored-focus';
 
 /**
  * Explains on a press why an export has to wait: a disabled button takes no
@@ -18,6 +19,7 @@ export function ExportButton({
   onExport: () => void;
 }) {
   const { t } = useI18n();
+  useRestoredFocus(exporting);
   const [pressed, setPressed] = useState(false);
   const explained = pressed && !ready;
   const reason = t('Connect and finish pending edits before exporting.');
