@@ -1,11 +1,12 @@
 # 驗證狀態與限制
 
-更新於 2026-12-25。歷史紀錄見 Git。
+更新於 2027-01-01。歷史紀錄見 Git。
 
 ## 自動驗證
 
-- `pnpm verify`：123 個 Workers 測試、32 個 React 測試、ESLint 相容性探針、Vinext 相容檢查與正式建置皆通過。
-- `pnpm test:e2e`：86 個瀏覽器情境在 GitHub CI 通過（完整 Chromium 套件，加上 Firefox／WebKit 的導航、鍵盤對話框與歷史維護）。
+- `pnpm verify`：137 個 Workers 測試、92 個 React 測試、ESLint 相容性探針、Vinext 相容檢查與正式建置皆通過。
+- `pnpm test:e2e`：101 個瀏覽器情境通過（完整 Chromium 套件，加上 Firefox／WebKit 的導航、鍵盤對話框與歷史維護）。公開體驗的 5 個測試也通過。
+- 以上是 2027-01-01 在本機（Windows）的結果，這批修改尚未經過 GitHub CI，也尚未部署；先前在 GitHub CI 通過的紀錄是 86 個情境。
 - 審計依[例外政策](dependencies.md)解讀，不宣稱零 advisory；目前有兩則已審閱的高風險例外（braces、picomatch）。
 
 本機與 CI 通過不代表下方的人工驗收已完成。
