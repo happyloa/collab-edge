@@ -65,6 +65,56 @@ test('scroll reveals finish and home fits a narrow viewport', async ({
   ).toBeLessThanOrEqual(375);
 });
 
+test('the landing page appears once and stays visible when the language changes', async ({
+  page,
+}) => {
+  // Tall enough that the steps below the hero are revealed without scrolling.
+  await page.setViewportSize({ width: 1280, height: 2400 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  type Watch = { frames: number; faded: string[] };
+  await page.addInitScript(() => {
+    const watch: Watch = { frames: 0, faded: [] };
+    const last = new WeakMap<Element, number>();
+    const sample = () => {
+      watch.frames++;
+      for (const element of document.querySelectorAll(
+        'h1 > span, [data-story-card], [data-flow-step]',
+      )) {
+        const opacity = Number(getComputedStyle(element).opacity);
+        if (opacity < (last.get(element) ?? 0))
+          watch.faded.push(element.textContent ?? '');
+        last.set(element, opacity);
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    Object.assign(window, { watch });
+  });
+  const watched = () =>
+    page.evaluate(() => (window as unknown as { watch: Watch }).watch);
+  await page.goto('/');
+  await expect(page.getByRole('radio', { name: 'English' })).toBeEnabled();
+  const steps = page.locator('[data-flow-step]');
+  await expect(steps).toHaveCount(3);
+  // GSAP hides the steps on start and clears their inline styles at the end.
+  await expect(page.locator('[data-flow-step][style*="opacity"]')).toHaveCount(
+    0,
+  );
+  const stepTexts = await steps.allTextContents();
+  const loaded = await watched();
+  expect(loaded.faded.filter((text) => !stepTexts.includes(text))).toEqual([]);
+
+  await setLanguage(page, 'zh-TW');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(
+    '多人即時看板',
+  );
+  const { frames } = await watched();
+  await expect
+    .poll(async () => (await watched()).frames)
+    .toBeGreaterThan(frames + 10);
+  expect((await watched()).faded).toEqual(loaded.faded);
+});
+
 test('reduced motion is respected on first paint and after switching language', async ({
   page,
 }) => {

@@ -158,6 +158,7 @@ function Board({
   const [settings, setSettings] = useState<Snapshot['board'] | null>(null);
   const readOnly =
     (live.role ?? initial.role) === 'VIEWER' || state.board.archived;
+  const workspaceHref = `/workspaces?workspace=${state.board.workspaceId}`;
   useTabTitle(state.board.name);
   // People arrive only with the board request, so ask again once for each
   // person who appears later. Unknown people in the first snapshot have left.
@@ -272,7 +273,7 @@ function Board({
   return (
     <div className="min-h-screen">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border bg-surface px-6 py-4">
-        <Link href="/workspaces" className="brand">
+        <Link href={workspaceHref} className="brand">
           <BrandMark />
         </Link>
         <div className="flex flex-wrap items-center gap-3">
@@ -311,7 +312,7 @@ function Board({
           <div className="min-w-0">
             <div className="relative mb-2 w-fit text-xs text-muted">
               <Link
-                href="/workspaces"
+                href={workspaceHref}
                 className="flex items-center gap-1 hover:text-foreground"
               >
                 <ArrowLeft size={13} />

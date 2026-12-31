@@ -101,9 +101,11 @@ test('sign out waits for hydration, prevents duplicate requests and permits retr
     }
   });
   const signOut = page.getByRole('button', { name: 'Sign out' });
-  await signOut.click();
+  await expect(signOut).toBeEnabled();
+  await signOut.press('Enter');
   await expect(pageAlert(page)).toBeVisible();
   await expect(signOut).toBeEnabled();
+  await expect(signOut).toBeFocused();
   await signOut.click();
   await expect(signOut).toBeDisabled();
   await expect(signOut).toHaveAttribute('aria-busy', 'true');

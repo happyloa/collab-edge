@@ -29,11 +29,8 @@
   --radius-2xl: 0.625rem;
   --radius-3xl: 0.75rem;
   --radius-panel: 0.5rem;
-  --shadow-panel: 0 0 #0000;
   --shadow-float: 0 24px 60px -12px #13131240;
-  --shadow-active: 0 10px 24px -8px #13131233;
   --motion-fast: 120ms;
-  --motion-normal: 180ms;
 }
 :root {
   --theme-icon-light-display: none;
@@ -61,7 +58,6 @@
   --color-warning: #f0c36d;
   --color-focus: #8fb0ff;
   --shadow-float: 0 24px 60px -12px #000000a6;
-  --shadow-active: 0 10px 24px -8px #00000099;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -83,7 +79,6 @@
     --color-warning: #f0c36d;
     --color-focus: #8fb0ff;
     --shadow-float: 0 24px 60px -12px #000000a6;
-    --shadow-active: 0 10px 24px -8px #00000099;
     color-scheme: dark;
   }
 }

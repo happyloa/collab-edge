@@ -62,7 +62,7 @@ test('history maintenance stays owner-only, loads on demand and uses the server 
     .getByRole('banner')
     .getByRole('link', { name: 'CollabEdge' })
     .click();
-  await expect(page).toHaveURL(/\/workspaces$/);
+  await expect(page).toHaveURL(/\/workspaces\?workspace=/);
   await page.getByRole('button', { name: '登出' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto('/');

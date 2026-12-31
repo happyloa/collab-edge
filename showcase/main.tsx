@@ -45,7 +45,7 @@ function CardModal({
       ref={dialog}
       onClose={close}
       aria-label={label}
-      className="motion-dialog m-auto max-h-11/12 w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-panel border border-border bg-surface p-6 text-foreground shadow-panel backdrop:bg-black/40"
+      className="motion-dialog m-auto max-h-11/12 w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-panel border border-border bg-surface p-6 text-foreground backdrop:bg-black/40"
     >
       {children}
     </dialog>
@@ -147,6 +147,9 @@ function Showcase() {
       card.archived === archived &&
       matchesCard(card, search, assignee, due, localToday()),
   );
+  const savedTitle = state.cards.find(
+    (card) => card.id === draft?.card.id,
+  )?.title;
   const errorNotice = error && (
     <p className="notice error mb-4" role="alert">
       {error === invalidDraft ? t(error) : errorText(error)}
@@ -573,6 +576,17 @@ function Showcase() {
               >
                 {t('Simulate teammate edit')}
               </button>
+              {/* The board that shows the new title is behind this dialog. */}
+              <div role="status">
+                {savedTitle && savedTitle !== draft.original.title && (
+                  <p className="mt-3 text-sm wrap-anywhere">
+                    {t(
+                      'Bob changed the title to “{title}”. Save your own title to see the conflict.',
+                      { title: savedTitle },
+                    )}
+                  </p>
+                )}
+              </div>
             </div>
           </form>
         </CardModal>

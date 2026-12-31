@@ -97,9 +97,11 @@ test('long names and emails stay inside a phone-width workspace page', async ({
     await page.getByLabel('Invite a registered teammate').fill(memberEmail);
     await page.getByRole('button', { name: 'Add member' }).click();
     await page.getByRole('button', { name: 'Remove', exact: true }).click();
-    await expect(
+    for (const button of [
       page.getByRole('button', { name: `Confirm remove ${memberName}` }),
-    ).toBeVisible();
+      page.getByRole('button', { name: 'Cancel', exact: true }),
+    ])
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.getByRole('button', { name: 'Capacity and limits' }).click();
     await expect(page.getByRole('heading', { name: boardName })).toBeVisible();
     // iOS Safari zooms the page when a focused control is below 16px.

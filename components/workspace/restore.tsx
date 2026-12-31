@@ -6,7 +6,7 @@ import { Upload } from 'lucide-react';
 import { api } from '../ui/providers';
 import { useI18n } from '../ui/i18n';
 import { ApiErrorNotice } from '../ui/api-error-notice';
-import { asError } from '../../src/lib/api-client';
+import { ApiError, asError } from '../../src/lib/api-client';
 import {
   BACKUP_LIMITS,
   parseBoardBackup,
@@ -26,7 +26,7 @@ export function Restore({
   workspaceId: string;
   members: { userId: string; name: string }[];
 }) {
-  const { t, locale } = useI18n();
+  const { t, errorText, locale } = useI18n();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState<Prepared | null>(null);
@@ -39,17 +39,16 @@ export function Restore({
   // Keep the same id after an uncertain start response. The server will return
   // that receipt rather than creating a second board.
   const attempt = useRef<string | null>(null);
+  async function pendingJob(signal?: AbortSignal) {
+    const { job: pending } = await api<{ job: RestoreStatus | null }>(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/restores`,
+      { signal },
+    );
+    return pending;
+  }
   const active = useQuery({
     queryKey: ['workspace', workspaceId, 'restore'],
-    queryFn: async ({ signal }) =>
-      (
-        await api<{ job: RestoreStatus | null }>(
-          `/api/workspaces/${encodeURIComponent(workspaceId)}/restores`,
-          {
-            signal,
-          },
-        )
-      ).job,
+    queryFn: ({ signal }) => pendingJob(signal),
     enabled: open,
     retry: false,
     refetchOnWindowFocus: false,
@@ -57,8 +56,7 @@ export function Restore({
     staleTime: 60_000,
   });
   const current = job ?? active.data;
-  const sameSource =
-    !current || (source?.transfer.root === current.root && current.canResume);
+  const sameFile = !current || source?.transfer.root === current.root;
   const sourceAssignees = [
     ...new Set(
       source?.backup.snapshot.cards.flatMap((card) =>
@@ -87,16 +85,30 @@ export function Restore({
         // Only a finished receipt stays on screen. A cancelled one is dropped, so
         // the next restore must start with its own cleanup still outstanding.
         setCleaned(receipt.state !== 'cancelled');
-        if (receipt.state === 'cancelled') {
-          setJob(null);
-          attempt.current = null;
-          setConfirmed(false);
-          client.setQueryData(['workspace', workspaceId, 'restore'], null);
-        }
+        if (receipt.state === 'cancelled') dropJob(null);
         return;
       }
     }
     throw new Error('Temporary backup cleanup is incomplete. Try again.');
+  }
+  function dropJob(pending: RestoreStatus | null) {
+    setJob(null);
+    attempt.current = null;
+    setConfirmed(false);
+    client.setQueryData(['workspace', workspaceId, 'restore'], pending);
+  }
+  // Finishing the cleanup deletes a cancelled job, and the server refuses a job
+  // it no longer has. After a lost response, or a cancel in another tab, that
+  // refusal means there is nothing left to clean up.
+  async function release(receipt: RestoreStatus, action: () => Promise<void>) {
+    try {
+      await action();
+    } catch (caught) {
+      if (!(caught instanceof ApiError) || caught.status !== 403) throw caught;
+      const pending = await pendingJob();
+      if (pending?.id === receipt.id) throw caught;
+      dropJob(pending);
+    }
   }
   const picker = useRef<HTMLInputElement>(null);
   const focusPicker = useRef(false);
@@ -133,13 +145,7 @@ export function Restore({
   async function restore() {
     if (!source || !confirmed) return;
     await operate(async () => {
-      let receipt =
-        job ??
-        (
-          await api<{ job: RestoreStatus | null }>(
-            `/api/workspaces/${encodeURIComponent(workspaceId)}/restores`,
-          )
-        ).job;
+      let receipt = job ?? (await pendingJob());
       if (!receipt) {
         attempt.current ??= crypto.randomUUID();
         receipt = await api<RestoreStatus>(
@@ -245,16 +251,27 @@ export function Restore({
                     aria-label={t('Backup upload progress')}
                   />
                   <p>
-                    {t(
-                      'Resume before {date} with the same file. The original assignee choices are retained.',
-                      {
-                        date: new Date(current.expiresAt).toLocaleString(
-                          locale,
-                        ),
-                      },
-                    )}
+                    {current.canResume
+                      ? t(
+                          'Resume before {date} with the same file. The original assignee choices are retained.',
+                          {
+                            date: new Date(current.expiresAt).toLocaleString(
+                              locale,
+                            ),
+                          },
+                        )
+                      : errorText(
+                          'This restore has expired or belongs to another account. Cancel it before starting again.',
+                        )}
                   </p>
                 </>
+              )}
+              {current.state === 'cancelled' && (
+                <p>
+                  {errorText(
+                    'Cancel this restore and clean up its temporary data before starting again.',
+                  )}
+                </p>
               )}
               {current.state === 'complete' && (
                 <p className="mt-2">
@@ -281,7 +298,9 @@ export function Restore({
                   type="button"
                   className="button secondary mt-3"
                   disabled={busy}
-                  onClick={() => void operate(() => cleanup(current))}
+                  onClick={() =>
+                    void operate(() => release(current, () => cleanup(current)))
+                  }
                 >
                   {t('Clean up temporary backup data')}
                 </button>
@@ -292,15 +311,17 @@ export function Restore({
                   className="button secondary mt-3"
                   disabled={busy}
                   onClick={() =>
-                    void operate(async () => {
-                      const cancelled = await api<RestoreStatus>(
-                        `/api/restore-jobs/${encodeURIComponent(current.id)}`,
-                        { method: 'DELETE' },
-                      );
-                      setJob(cancelled);
-                      setCleaned(false);
-                      await cleanup(cancelled);
-                    })
+                    void operate(() =>
+                      release(current, async () => {
+                        const cancelled = await api<RestoreStatus>(
+                          `/api/restore-jobs/${encodeURIComponent(current.id)}`,
+                          { method: 'DELETE' },
+                        );
+                        setJob(cancelled);
+                        setCleaned(false);
+                        await cleanup(cancelled);
+                      }),
+                    )
                   }
                 >
                   {t('Cancel pending restore')}
@@ -406,7 +427,7 @@ export function Restore({
                         </select>
                       </label>
                     ))}
-                  {!sameSource && (
+                  {current?.canResume && !sameFile && (
                     <p className="notice">
                       {t(
                         'Select the original backup file to resume this restore.',
@@ -429,7 +450,11 @@ export function Restore({
                     type="button"
                     className="button"
                     disabled={
-                      busy || !confirmed || !sameSource || !!active.error
+                      busy ||
+                      !confirmed ||
+                      !sameFile ||
+                      current?.canResume === false ||
+                      !!active.error
                     }
                     aria-busy={busy}
                     onClick={() => void restore()}
