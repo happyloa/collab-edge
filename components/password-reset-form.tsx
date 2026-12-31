@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { AuthShell } from './ui/auth-shell';
 import { useI18n } from './ui/i18n';
 import { useHydrated } from './ui/use-hydrated';
+import { useRestoredFocus } from './ui/use-restored-focus';
 import { api } from './ui/providers';
 import { PasswordInput } from './ui/password-input';
 import { asError } from '../src/lib/api-client';
@@ -19,6 +20,7 @@ export function PasswordResetForm({
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
+  useRestoredFocus(busy);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 

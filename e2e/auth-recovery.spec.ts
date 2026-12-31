@@ -16,6 +16,15 @@ test('recovery is reachable from login and validates both passwords', async ({
     .fill('A-long-new-password-2026');
   await page
     .getByLabel('Confirm new password')
+    .fill('A-long-new-password-2026');
+  await submit.press('Enter');
+  await expect(pageAlert(page)).toHaveText(
+    'Verify your email with Cloudflare Access first',
+  );
+  // The request disabled the button, which drops the focus from it.
+  await expect(submit).toBeFocused();
+  await page
+    .getByLabel('Confirm new password')
     .fill('A-different-password-2026');
   await submit.click();
   await expect(pageAlert(page)).toHaveText('Passwords do not match');

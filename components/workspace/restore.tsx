@@ -6,6 +6,7 @@ import { Upload } from 'lucide-react';
 import { api } from '../ui/providers';
 import { useI18n } from '../ui/i18n';
 import { ApiErrorNotice } from '../ui/api-error-notice';
+import { useRestoredFocus } from '../ui/use-restored-focus';
 import { ApiError, asError } from '../../src/lib/api-client';
 import {
   BACKUP_LIMITS,
@@ -34,6 +35,7 @@ export function Restore({
   const [job, setJob] = useState<RestoreStatus | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
+  useRestoredFocus(busy);
   const [cleaned, setCleaned] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   // Keep the same id after an uncertain start response. The server will return

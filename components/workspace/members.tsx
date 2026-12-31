@@ -111,6 +111,8 @@ export function Members({
               e.preventDefault();
               const form = e.currentTarget;
               const data = new FormData(form);
+              // This may bring back a member whose removal lost its answer.
+              setConfirmRemove(null);
               void run(async () => {
                 await action({
                   action: 'invite',

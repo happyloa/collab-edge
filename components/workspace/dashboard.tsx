@@ -11,11 +11,21 @@ import { BrandMark } from '../ui/brand-mark';
 import { ApiError, asError } from '../../src/lib/api-client';
 import { ApiErrorNotice } from '../ui/api-error-notice';
 import { useHydrated } from '../ui/use-hydrated';
+import { useRestoredFocus } from '../ui/use-restored-focus';
 import { Usage } from './usage';
 import { Restore } from './restore';
 import { DeleteAccount } from './delete-account';
 import { Members } from './members';
 import type { Workspace, SessionState, WorkspaceDetail } from './types';
+
+// After a change the controls stay disabled until these are read again, so a
+// retry must fail while offline instead of waiting for the network. That mode
+// alone would then skip the read when the connection returns.
+const failOffline = {
+  networkMode: 'always',
+  refetchOnReconnect: true,
+} as const;
+
 export function Dashboard() {
   const { t } = useI18n();
   const ready = useHydrated();
@@ -31,20 +41,7 @@ export function Dashboard() {
   const logoutPending = useRef(false);
   const [signingOut, setSigningOut] = useState(false);
   const notice = useRef<HTMLDivElement>(null);
-  const lastFocus = useRef<Element | null>(null);
-  useEffect(() => {
-    if (busy || signingOut) return;
-    // Disabling the page while a request runs takes focus from the control that
-    // sent it. A failure scrolls to its notice instead, so leave the page there.
-    const control = lastFocus.current;
-    lastFocus.current = null;
-    if (
-      control instanceof HTMLElement &&
-      control.isConnected &&
-      document.activeElement === document.body
-    )
-      control.focus({ preventScroll: true });
-  }, [busy, signingOut]);
+  useRestoredFocus(busy || signingOut);
   useEffect(() => {
     // Most forms sit below the notice, on a phone by several screens.
     if (error) notice.current?.scrollIntoView({ block: 'nearest' });
@@ -52,10 +49,12 @@ export function Dashboard() {
   const session = useQuery({
     queryKey: ['auth', 'session'],
     queryFn: ({ signal }) => api<SessionState>('/api/auth/session', { signal }),
+    ...failOffline,
   });
   const list = useQuery({
     queryKey: ['workspaces'],
     queryFn: ({ signal }) => api<Workspace[]>('/api/workspaces', { signal }),
+    ...failOffline,
   });
   const id =
     list.data?.find((workspace) => workspace.id === selected)?.id ??
@@ -66,6 +65,7 @@ export function Dashboard() {
       api<WorkspaceDetail>(`/api/workspaces/${encodeURIComponent(id ?? '')}`, {
         signal,
       }),
+    ...failOffline,
     enabled: !!id,
     // Boards are renamed and archived on their own page, so refresh the cached
     // list on every visit and workspace switch.
@@ -90,7 +90,6 @@ export function Dashboard() {
   async function run(fn: () => Promise<unknown>) {
     if (!ready || pending.current || logoutPending.current) return;
     pending.current = true;
-    lastFocus.current = document.activeElement;
     setBusy(true);
     try {
       setError(null);
@@ -98,10 +97,13 @@ export function Dashboard() {
       await refresh();
     } catch (e) {
       setError(asError(e));
-      // The change may be saved even though its answer was lost.
+      // The change may be saved even though its answer was lost, and a refusal
+      // may be due to a change that this page does not show yet.
       if (
         e instanceof ApiError &&
-        (e.code === 'NETWORK_ERROR' || e.status >= 500)
+        (e.code === 'NETWORK_ERROR' ||
+          e.status >= 500 ||
+          [403, 404, 409].includes(e.status))
       )
         await refresh();
     } finally {
@@ -118,7 +120,6 @@ export function Dashboard() {
   async function signOut() {
     if (!ready || logoutPending.current || pending.current) return;
     logoutPending.current = true;
-    lastFocus.current = document.activeElement;
     setSigningOut(true);
     setError(null);
     try {
@@ -189,6 +190,13 @@ export function Dashboard() {
                     method: 'POST',
                     body: JSON.stringify({ name }),
                   });
+                  // Listed first, or the page would show another workspace
+                  // until the list is read again.
+                  client.setQueryData<Workspace[]>(
+                    ['workspaces'],
+                    (old) =>
+                      old && [...old, { id: result.id, name, role: 'OWNER' }],
+                  );
                   select(result.id);
                   form.reset();
                 });
