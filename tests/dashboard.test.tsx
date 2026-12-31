@@ -76,14 +76,19 @@ it('keeps the selected workspace in the address', async () => {
     return Response.json({ id: 'c' });
   });
   await heading('Team b');
-  fireEvent.click(screen.getByRole('button', { name: 'Team a' }));
-  await heading('Team a');
-  expect(location.search).toBe('?workspace=a');
   const field = screen.getByLabelText('New workspace');
   fireEvent.change(field, { target: { value: 'Team c' } });
   fireEvent.submit(field.closest('form')!);
   await heading('Team c');
   expect(location.search).toBe('?workspace=c');
+  // Not even for a moment was the first workspace opened instead.
+  expect(fetch).not.toHaveBeenCalledWith(
+    '/api/workspaces/a',
+    expect.anything(),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Team a' }));
+  await heading('Team a');
+  expect(location.search).toBe('?workspace=a');
 });
 
 it('falls back quietly from an unknown workspace', async () => {
@@ -152,4 +157,78 @@ it('shows a change that was saved although its answer was lost', async () => {
   createBoard('Launch');
   expect(await screen.findByRole('link', { name: /Launch/ })).toBeVisible();
   expect(screen.getByRole('alert')).toHaveTextContent('Connection lost');
+});
+
+it('replaces a workspace that refuses a change because access was lost', async () => {
+  const spaces = new Map([['a', workspace('a', 'EDITOR')]]);
+  serve(spaces, () => {
+    spaces.clear();
+    return Response.json({ error: 'Workspace access denied' }, { status: 403 });
+  });
+  await heading('Team a');
+  createBoard('Launch');
+  await heading('No workspaces yet');
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Workspace access denied',
+  );
+});
+
+it('can be used again when the connection drops during a change', async () => {
+  serve(new Map([['a', workspace('a', 'OWNER')]]), () => Response.error());
+  await heading('Team a');
+  const served = fetch;
+  vi.stubGlobal('fetch', (url: string) => {
+    // The browser notices only while the list is being read again.
+    if (url === '/api/workspaces') window.dispatchEvent(new Event('offline'));
+    return Promise.reject(new TypeError('Failed to fetch'));
+  });
+  try {
+    createBoard('Launch');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Connection lost',
+    );
+    const field = screen.getByLabelText('New board');
+    expect(field).toBeDisabled();
+    // Each list is tried twice, one second apart.
+    await vi.waitFor(() => expect(field).toBeEnabled(), { timeout: 4000 });
+    expect(field).toHaveValue('Launch');
+    vi.stubGlobal('fetch', served);
+    vi.mocked(served).mockClear();
+  } finally {
+    window.dispatchEvent(new Event('online'));
+  }
+  await vi.waitFor(() =>
+    expect(served).toHaveBeenCalledWith('/api/workspaces', expect.anything()),
+  );
+});
+
+it('asks again before removing a member who was invited back', async () => {
+  const detail = workspace('a', 'OWNER');
+  const bob = {
+    userId: 'bob',
+    name: 'Bob',
+    email: 'bob@example.com',
+    role: 'EDITOR',
+    canReceiveOwnership: true,
+  };
+  detail.members = [bob];
+  serve(new Map([['a', detail]]), () => {
+    if (detail.members.length === 0) {
+      detail.members = [bob];
+      return Response.json({ ok: true });
+    }
+    detail.members = [];
+    throw new TypeError('Failed to fetch');
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm remove Bob' }));
+  await vi.waitFor(() =>
+    expect(screen.queryByText('bob@example.com')).not.toBeInTheDocument(),
+  );
+  const email = screen.getByLabelText('Invite a registered teammate');
+  await vi.waitFor(() => expect(email).toBeEnabled());
+  fireEvent.change(email, { target: { value: 'bob@example.com' } });
+  fireEvent.submit(email.closest('form')!);
+  expect(await screen.findByText('bob@example.com')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Remove' })).toBeVisible();
 });

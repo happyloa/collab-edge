@@ -39,6 +39,7 @@ it('prevents duplicate deletion and preserves confirmation after a failed reques
   });
   fireEvent.click(confirmation);
   const form = submit.closest('form')!;
+  submit.focus();
   fireEvent.submit(form);
   fireEvent.submit(form);
   expect(api).toHaveBeenCalledTimes(1);
@@ -47,6 +48,8 @@ it('prevents duplicate deletion and preserves confirmation after a failed reques
   expect(
     screen.getByRole('button', { name: 'Delete my account' }),
   ).toBeDisabled();
+  // Browsers do this to a disabled control; jsdom leaves the focus there.
+  submit.blur();
   await act(async () =>
     reject(new ApiError('Incorrect password', 400, 'INVALID_CREDENTIALS')),
   );
@@ -56,6 +59,7 @@ it('prevents duplicate deletion and preserves confirmation after a failed reques
   expect(password).toHaveValue('a synthetic test password');
   expect(confirmation).toBeChecked();
   expect(submit).toBeEnabled();
+  expect(submit).toHaveFocus();
   vi.mocked(api).mockRejectedValueOnce(
     new ApiError('Please try again', 503, 'NETWORK_ERROR'),
   );

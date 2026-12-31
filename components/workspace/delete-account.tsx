@@ -4,6 +4,7 @@ import { useI18n } from '../ui/i18n';
 import { PasswordInput } from '../ui/password-input';
 import { ApiErrorNotice } from '../ui/api-error-notice';
 import { useHydrated } from '../ui/use-hydrated';
+import { useRestoredFocus } from '../ui/use-restored-focus';
 import { api } from '../ui/providers';
 import { asError } from '../../src/lib/api-client';
 
@@ -12,6 +13,7 @@ export function DeleteAccount({ ownsWorkspace }: { ownsWorkspace: boolean }) {
   const ready = useHydrated();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  useRestoredFocus(busy);
   const pending = useRef(false);
   const [error, setError] = useState<Error | null>(null);
   return (

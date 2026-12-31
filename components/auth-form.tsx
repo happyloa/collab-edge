@@ -3,6 +3,7 @@ import { useI18n } from './ui/i18n';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useHydrated } from './ui/use-hydrated';
+import { useRestoredFocus } from './ui/use-restored-focus';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -36,6 +37,7 @@ export function AuthForm({
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
+  useRestoredFocus(isSubmitting);
   return (
     <AuthShell>
       <h1 className="text-4xl font-semibold">

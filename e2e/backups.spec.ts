@@ -319,6 +319,9 @@ test('owners cancel uploads and release staging before starting a new restore', 
   );
   await page.getByRole('button', { name: 'Restore as new board' }).click();
   await expect(pageAlert(page)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Resume restore' }),
+  ).toBeFocused();
   await page.getByRole('button', { name: 'Cancel pending restore' }).click();
   await expect(
     page.getByRole('button', { name: 'Cancel pending restore' }),

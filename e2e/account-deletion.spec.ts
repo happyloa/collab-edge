@@ -51,22 +51,24 @@ test('a member can delete their login while a workspace owner keeps access', asy
       .getByLabel('Confirm with your password')
       .fill('wrong-password');
     await member.getByLabel('I understand this cannot be undone.').check();
-    await member
-      .getByRole('button', { name: 'Permanently delete account' })
-      .click();
+    const deleteAccount = member.getByRole('button', {
+      name: 'Permanently delete account',
+    });
+    await deleteAccount.press('Enter');
     await expect(pageAlert(member)).toHaveText('Incorrect password');
+    // The request disabled the button, which drops the focus from it.
+    await expect(deleteAccount).toBeFocused();
     await member.getByLabel('Confirm with your password').fill(password);
-    await member
-      .getByRole('button', { name: 'Permanently delete account' })
-      .click();
+    await deleteAccount.click();
     await expect(member).toHaveURL(/\/login$/);
 
     await member.getByLabel('Email address').fill(memberEmail);
     await member.getByLabel('Password', { exact: true }).fill(password);
     const signIn = member.getByRole('button', { name: 'Sign in', exact: true });
     await expect(signIn).toBeEnabled();
-    await signIn.click();
+    await signIn.press('Enter');
     await expect(pageAlert(member)).toHaveText('Invalid email or password');
+    await expect(signIn).toBeFocused();
     await owner.reload();
     await expect(
       owner.getByRole('heading', { name: 'Keep Team' }),
