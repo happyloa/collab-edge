@@ -24,19 +24,20 @@ export function useBoardDrafts(ownerId: string, boardId: string) {
       setError(draftErrorMessage(error));
     }
   }, [lease, boardId]);
-  useEffect(() => {
-    let active = true;
-    void activateDraftOwner(ownerId, false)
-      .then((next) => {
-        if (active) setLease(next);
-      })
-      .catch((error) => {
-        if (active) setError(draftErrorMessage(error));
-      });
-    return () => {
-      active = false;
-    };
+  // Signing out ends the lease of every open tab, even when the same person
+  // signs in again. This succeeds only while the device belongs to the account
+  // this board was opened with, so nobody else's drafts can be reached.
+  const renew = useCallback(async () => {
+    try {
+      const next = await activateDraftOwner(ownerId, false);
+      setLease((current) => (current?.epoch === next.epoch ? current : next));
+    } catch (error) {
+      setError(draftErrorMessage(error));
+    }
   }, [ownerId]);
+  useEffect(() => {
+    void renew();
+  }, [renew]);
   useEffect(() => {
     void refresh();
     const listener = () => {
@@ -62,5 +63,5 @@ export function useBoardDrafts(ownerId: string, boardId: string) {
       setError(draftErrorMessage(error));
     }
   };
-  return { lease, drafts, error, refresh, discard };
+  return { lease, drafts, error, refresh, renew, discard };
 }

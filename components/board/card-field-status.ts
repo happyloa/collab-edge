@@ -1,7 +1,13 @@
 import type { Snapshot } from '../../src/realtime/protocol';
 import type { Pending } from '../../src/realtime/socket-client';
 
-export type CardField = 'title' | 'description' | 'assigneeId' | 'dueDate';
+export const cardFields = [
+  'title',
+  'description',
+  'assigneeId',
+  'dueDate',
+] as const;
+export type CardField = (typeof cardFields)[number];
 export function cardFieldStatus({
   field,
   value,
@@ -39,7 +45,7 @@ export function cardFieldStatus({
     return 'Waiting for server confirmation.';
   if (value !== original)
     return saveStatus === 'Draft saved on this device.'
-      ? 'Saved on this device. Not yet submitted.'
+      ? 'Draft saved. Not yet submitted.'
       : saveStatus ||
           'Draft storage is unavailable. Keep this tab open or copy your edits.';
   if (submission)

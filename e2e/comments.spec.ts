@@ -1,6 +1,6 @@
 import { test, expect, isolatedContext } from './fixture';
 import type { Page } from '@playwright/test';
-import type { Snapshot } from '../src/realtime/protocol';
+import type { Mutation, Snapshot } from '../src/realtime/protocol';
 
 async function openDemo(page: Page, name: 'Alice' | 'Bob') {
   await page.goto('/');
@@ -89,11 +89,16 @@ test('an author edits and deletes a comment while a teammate follows along', asy
     await expect(bobDialog.getByText(fixed, { exact: true })).toBeVisible();
 
     // Deleting asks once, then removes the comment for everyone.
-    await aliceDialog.getByRole('button', { name: 'Delete comment' }).click();
-    await expect(bobDialog.getByText(fixed, { exact: true })).toBeVisible();
+    // A double-click must not answer its own question.
+    const confirm = aliceDialog.getByRole('button', {
+      name: 'Confirm delete comment',
+    });
     await aliceDialog
-      .getByRole('button', { name: 'Confirm delete comment' })
-      .click();
+      .getByRole('button', { name: 'Delete comment' })
+      .dblclick();
+    await expect(confirm).toBeEnabled();
+    await expect(bobDialog.getByText(fixed, { exact: true })).toBeVisible();
+    await confirm.click();
     for (const dialog of [aliceDialog, bobDialog])
       await expect(dialog.getByText(fixed, { exact: true })).toHaveCount(0);
     await expect(
@@ -113,4 +118,54 @@ test('an author edits and deletes a comment while a teammate follows along', asy
     await aliceContext.close();
     await bobContext.close();
   }
+});
+
+test('a comment the server refuses stays readable in the open card', async ({
+  page,
+}) => {
+  const body = `Refused once ${crypto.randomUUID().slice(0, 8)}`;
+  let refuse = true;
+  await page.routeWebSocket(/\/realtime\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const sent = JSON.parse(String(message)) as {
+        type: string;
+        mutation?: Mutation;
+      };
+      if (sent.mutation?.command.type !== 'comment.create' || !refuse) {
+        server.send(message);
+        return;
+      }
+      refuse = false;
+      socket.send(
+        JSON.stringify({
+          type: 'error',
+          clientMutationId: sent.mutation.clientMutationId,
+          message: 'Comment limit reached',
+        }),
+      );
+    });
+  });
+  // On a phone the comment field is far below the notices.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openDemo(page, 'Alice');
+  const card = page.getByRole('button', {
+    name: 'Draft the launch announcement',
+    exact: true,
+  });
+  await card.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Add a comment', { exact: true }).fill(body);
+  await dialog.getByRole('button', { name: 'Post comment' }).click();
+  // One notice holds both the reason and the text.
+  const refused = dialog.getByRole('alert');
+  await expect(refused).toHaveCount(1);
+  await expect(refused).toContainText('Could not save');
+  await expect(refused).toContainText('Comment limit reached');
+  await expect(refused.getByText(body, { exact: true })).toBeInViewport();
+  await refused.getByRole('button', { name: 'Retry my draft' }).click();
+  await expect(refused).toHaveCount(0);
+  await expect(
+    dialog.getByRole('listitem').getByText(body, { exact: true }),
+  ).toBeVisible();
 });

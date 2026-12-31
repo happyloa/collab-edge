@@ -1,7 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { focusConfirmButton, isDoubleClick } from '../ui/confirm-button';
 import { useI18n } from '../ui/i18n';
-import type { Snapshot, Command } from '../../src/realtime/protocol';
+import {
+  id as uuid,
+  type Snapshot,
+  type Command,
+} from '../../src/realtime/protocol';
 import type { CardDraft } from '../../src/drafts/store';
 
 type Comment = Snapshot['comments'][number];
@@ -14,6 +19,16 @@ export function reportBlank(field: HTMLTextAreaElement, message: string) {
     once: true,
   });
   field.reportValidity();
+}
+
+/** Shown beside the button that sends the text, after "Save changes" did not. */
+export function UnsentHint() {
+  const { t } = useI18n();
+  return (
+    <p role="alert" className="text-xs">
+      {t('Not sent yet. Save changes does not include comments.')}
+    </p>
+  );
 }
 
 /**
@@ -31,6 +46,7 @@ export function CommentList({
   revision,
   edit,
   onEdit,
+  showUnsent = false,
   submit,
 }: {
   comments: Comment[];
@@ -42,6 +58,8 @@ export function CommentList({
   revision: number;
   edit: CommentEdit | null;
   onEdit: (edit: CommentEdit | null) => void;
+  /** Points out that the open edit is still unsent. */
+  showUnsent?: boolean;
   submit: (command: Command, base?: number) => Promise<boolean>;
 }) {
   const { t, locale } = useI18n();
@@ -122,6 +140,7 @@ export function CommentList({
                   <span className="sr-only">{t('Edit comment')}</span>
                   <textarea
                     ref={editor}
+                    data-comment-editor
                     aria-label={t('Edit comment')}
                     required
                     maxLength={2000}
@@ -147,6 +166,7 @@ export function CommentList({
                   >
                     {t('Cancel')}
                   </button>
+                  {showUnsent && edit.body !== comment.body && <UnsentHint />}
                 </div>
               </form>
             ) : (
@@ -157,7 +177,11 @@ export function CommentList({
             {comment.importedAuthorName && (
               <p className="mt-2 text-xs wrap-anywhere text-muted">
                 {t('Imported author: {name} (unverified)', {
-                  name: comment.importedAuthorName,
+                  // A file names only the members of its time; for anyone
+                  // else the restore stored their ID.
+                  name: uuid.safeParse(comment.importedAuthorName).success
+                    ? t('Former member')
+                    : comment.importedAuthorName,
                 })}
               </p>
             )}
@@ -190,11 +214,12 @@ export function CommentList({
                           : 'text-muted underline underline-offset-4 hover:text-destructive'
                       }
                       disabled={busy}
-                      onClick={async () => {
+                      onClick={async (event) => {
                         if (confirmDelete !== comment.id) {
                           setConfirmDelete(comment.id);
                           return;
                         }
+                        if (isDoubleClick(event)) return;
                         if (
                           await submit({
                             type: 'comment.remove',
@@ -223,7 +248,10 @@ export function CommentList({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => setConfirmDelete(null)}
+                      onClick={(event) => {
+                        focusConfirmButton(event.currentTarget);
+                        setConfirmDelete(null);
+                      }}
                     >
                       {t('Cancel')}
                     </button>
@@ -243,6 +271,7 @@ export function CommentList({
           <label className="field">
             {t('Unsent comment edit')}
             <textarea
+              data-comment-editor
               aria-label={t('Unsent comment edit')}
               value={edit.body}
               readOnly

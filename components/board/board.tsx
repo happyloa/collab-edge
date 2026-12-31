@@ -142,6 +142,11 @@ function Board({
     drafts.lease,
   );
   const { state } = live;
+  // The room has just verified the account, which may have signed in again.
+  const { renew: renewDraftLease } = drafts;
+  useEffect(() => {
+    if (live.status === 'Connected') void renewDraftLease();
+  }, [live.status, renewDraftLease]);
   const movement = useCardMovement(live, initial.user.id, state);
   const [search, setSearch] = useState('');
   const [assignee, setAssignee] = useState('');
@@ -250,6 +255,20 @@ function Board({
     initial.people,
     canExport,
   );
+  // The page behind the open card is inert, so changes of that card that were
+  // not saved have to be listed, and settled, in its dialog.
+  const cardAttention = live.pending.filter((p) => {
+    if (!selected || p.state === 'pending') return false;
+    const { command } = p.mutation;
+    if (command.type === 'comment.create')
+      return command.payload.cardId === selected.id;
+    if (command.type === 'comment.update' || command.type === 'comment.remove')
+      return state.comments.some(
+        (comment) =>
+          comment.id === command.payload.id && comment.cardId === selected.id,
+      );
+    return command.payload.id === selected.id;
+  });
   async function dragEnd({ active, over, activatorEvent }: DragEndEvent) {
     if (filtered || readOnly) return;
     if (!over || active.id === over.id) return;
@@ -708,7 +727,7 @@ function Board({
           key={`${selected.id}:${restoredDraft?.id ?? 'new'}`}
           initial={selected}
           state={state}
-          readOnly={readOnly || selected.archived}
+          readOnly={readOnly}
           attachmentsEnabled={attachmentsEnabled}
           pending={live.pending}
           moveCard={movement.move}
@@ -717,61 +736,60 @@ function Board({
           mutate={live.mutate}
           reconnect={live.reconnect}
           connectionStatus={live.status}
-          connectionError={live.error}
+          connectionError={
+            // Its own notice in the dialog already says this.
+            cardAttention.some(
+              (p) => p.state === 'failed' && p.error === live.error,
+            )
+              ? ''
+              : live.error
+          }
           ownerId={initial.user.id}
           canModerate={(live.role ?? initial.role) === 'OWNER'}
           draftLease={drafts.lease}
           restoredDraft={restoredDraft}
-          attention={live.pending
-            .filter((p) => {
-              if (p.state !== 'conflicted') return false;
-              const { command } = p.mutation;
-              if (command.type === 'card.update')
-                return command.payload.id === selected.id;
-              return (
-                (command.type === 'comment.update' ||
-                  command.type === 'comment.remove') &&
-                state.comments.some(
-                  (comment) =>
-                    comment.id === command.payload.id &&
-                    comment.cardId === selected.id,
-                )
-              );
-            })
-            .map((p) => (
-              <div
-                key={p.mutation.clientMutationId}
-                role="alert"
-                className="notice attention mb-4"
-              >
-                <strong>{t('Edit conflict')}</strong>
-                <p className="my-2">{errorText(p.error)}</p>
-                <AttemptedChange
-                  command={p.mutation.command}
-                  state={state}
-                  people={initial.people}
-                />
-                <div className="mt-3 flex flex-wrap gap-4">
-                  <button
-                    className="button secondary"
-                    onClick={(event) => {
-                      focusCardDialogClose(event.currentTarget);
-                      void live.retry(p);
-                    }}
-                  >
-                    {t('Retry my draft')}
-                  </button>
-                  <button
-                    onClick={(event) => {
-                      focusCardDialogClose(event.currentTarget);
-                      void live.dismiss(p.mutation.clientMutationId);
-                    }}
-                  >
-                    {t('Discard draft')}
-                  </button>
-                </div>
+          attention={cardAttention.map((p) => (
+            <div
+              key={p.mutation.clientMutationId}
+              role="alert"
+              className="notice attention mb-4"
+            >
+              <strong>
+                {t(
+                  p.state === 'conflicted'
+                    ? 'Edit conflict'
+                    : p.state === 'recovered'
+                      ? 'Recovered edit — review before sending'
+                      : 'Could not save',
+                )}
+              </strong>
+              <p className="my-2">{errorText(p.error)}</p>
+              <AttemptedChange
+                command={p.mutation.command}
+                state={state}
+                people={initial.people}
+              />
+              <div className="mt-3 flex flex-wrap gap-4">
+                <button
+                  className="button secondary"
+                  onClick={(event) => {
+                    focusCardDialogClose(event.currentTarget);
+                    void live.retry(p);
+                  }}
+                >
+                  {t('Retry my draft')}
+                </button>
+                <button
+                  onClick={(event) => {
+                    focusCardDialogClose(event.currentTarget);
+                    void live.dismiss(p.mutation.clientMutationId);
+                  }}
+                >
+                  {t('Discard draft')}
+                </button>
               </div>
-            ))}
+            </div>
+          ))}
           close={() => {
             setSelected(null);
             setRestoredDraft(null);

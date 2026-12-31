@@ -185,7 +185,7 @@ it('keeps independent fields confirmed and distinguishes a local draft from a ch
       busy: false,
       saveStatus: 'Draft saved on this device.',
     }),
-  ).toBe('Saved on this device. Not yet submitted.');
+  ).toBe('Draft saved. Not yet submitted.');
 });
 function movement(snapshot = state) {
   const live: Pick<

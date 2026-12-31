@@ -30,7 +30,7 @@ export const zh = {
     '提交需要檢視，嘗試儲存的值已保留。',
   'Submitting changes…': '正在送出變更…',
   'Waiting for server confirmation.': '等待伺服器確認。',
-  'Saved on this device. Not yet submitted.': '已儲存在此裝置，尚未送出。',
+  'Draft saved. Not yet submitted.': '草稿已保存，尚未送出。',
   'Server-confirmed value.': '伺服器已確認的值。',
   'The server value changed. Review before submitting.':
     '伺服器上的值已變更，送出前請先檢視。',
@@ -395,6 +395,8 @@ export const zh = {
   'Archive board': '封存看板',
   'CARD DETAILS': '卡片詳細資訊',
   'Close card': '關閉卡片',
+  'This card was archived. It can be restored from Archived cards.':
+    '這張卡片已封存，可從「已封存卡片」還原。',
   Title: '標題',
   Description: '描述',
   'Save changes': '儲存變更',
@@ -466,6 +468,8 @@ export const zh = {
   'Draft status': '草稿狀態',
   'Enter some text.': '請輸入文字內容。',
   'Unsent comment': '尚未送出的留言',
+  'Not sent yet. Save changes does not include comments.':
+    '尚未送出。「儲存變更」不包含留言。',
   'Saving draft on this device…': '正在此裝置保存草稿…',
   'Draft saved on this device.': '草稿已保存在此裝置。',
   'Keep your edits on this device before closing?':
@@ -474,10 +478,10 @@ export const zh = {
   'Discard and close': '捨棄修改並關閉',
   'Continue editing': '繼續編輯',
   'Recovered edit — review before sending': '已找回修改，送出前請先確認',
-  'The account changed. This tab cannot save drafts on this device.':
-    '帳號已切換，此分頁無法再將草稿保存在裝置上。',
-  'Draft storage is full. Remove an older draft or keep this tab open.':
-    '草稿儲存空間已滿，請移除舊草稿，或保持此分頁開啟。',
+  'The account changed. Sign in to the original account again and reconnect the board to save here.':
+    '帳號已變更。請重新登入原本的帳號，並重新連線看板，才能在此儲存。',
+  'Draft storage is full. Remove older drafts here or on your other boards, or keep this tab open.':
+    '草稿儲存空間已滿，請移除這個看板或其他看板上的舊草稿，或保持此分頁開啟。',
   'Draft storage is unavailable. Keep this tab open or copy your edits.':
     '無法儲存草稿，請保持此分頁開啟，或複製修改內容。',
   'Restore a board backup': '還原看板備份',

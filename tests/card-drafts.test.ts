@@ -1,10 +1,13 @@
 import { expect, it } from 'vitest';
 import {
+  DraftError,
+  draftErrorMessage,
   draftSchema,
   pendingDraftSchema,
   type CardDraft,
 } from '../src/drafts/store';
 import { restoreCardDraft } from '../src/drafts/restore';
+import { zh } from '../src/i18n/messages';
 const ownerId = '9f258724-c4ed-4e86-9c29-c64e31d881d6';
 const boardId = '3ed2db2d-1ab5-4d42-a7d7-7ed13aa3b6de';
 const draft: CardDraft = {
@@ -60,6 +63,15 @@ it('rejects malformed, oversized and credential-bearing draft records', () => {
     { ...draft, baseRevision: -1 },
   ])
     expect(draftSchema.safeParse(invalid).success).toBe(false);
+});
+it('says in both languages how to get out of a storage problem', () => {
+  const messages = (['full', 'account-changed', 'unavailable'] as const).map(
+    (reason) => draftErrorMessage(new DraftError(reason)),
+  );
+  // The limit covers the device, while a board lists only its own drafts.
+  expect(messages[0]).toContain('on your other boards');
+  expect(messages[1]).toContain('Sign in to the original account again');
+  for (const message of messages) expect(Object.keys(zh)).toContain(message);
 });
 it('requires an original mutation UUID matching its storage key and valid command', () => {
   const mutationId = crypto.randomUUID();
