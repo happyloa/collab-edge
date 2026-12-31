@@ -633,7 +633,7 @@ it('reports why the room refused an attachment instead of a generic failure', as
   const cookie = (
     await createSession(f.userId, new Request('https://test.dev'))
   ).split(';')[0];
-  const upload = (contentType: string) => {
+  const upload = (contentType: string, filename = 'file') => {
     const bytes = new TextEncoder().encode('Plain text, not an image');
     return uploadRoute(
       new Request(`https://test.dev/api/cards/${cardId}/attachments`, {
@@ -643,7 +643,7 @@ it('reports why the room refused an attachment instead of a generic failure', as
           Cookie: cookie,
           'Content-Type': contentType,
           'Content-Length': String(bytes.byteLength),
-          'X-Filename': 'file',
+          'X-Filename': filename,
         },
         body: bytes,
       }),
@@ -667,6 +667,9 @@ it('reports why the room refused an attachment instead of a generic failure', as
       error: 'File contents do not match the declared type',
       code: 'INVALID_REQUEST',
     });
+    const malformed = await upload('text/plain', '%E0%A4%A');
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toMatchObject({ code: 'INVALID_REQUEST' });
     await setQuota(LIMITS.totalAttachmentBytes);
     const exhausted = await upload('text/plain');
     expect(exhausted.status).toBe(429);

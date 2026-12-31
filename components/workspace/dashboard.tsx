@@ -56,6 +56,9 @@ export function Dashboard() {
     try {
       setError(null);
       await fn();
+      // Invalidating a list that is still loading for the first time only
+      // awaits that request, which may predate this change.
+      await client.cancelQueries({ queryKey: ['workspaces'] });
       await client.invalidateQueries({ queryKey: ['workspace'] });
       await client.invalidateQueries({ queryKey: ['workspaces'] });
     } catch (e) {
@@ -153,6 +156,7 @@ export function Dashboard() {
                     name="name"
                     className="border-dashed bg-transparent"
                     required
+                    pattern=".*\S.*"
                     maxLength={80}
                     placeholder={t('New workspace')}
                   />
@@ -319,6 +323,7 @@ export function Dashboard() {
                       <input
                         name="name"
                         required
+                        pattern=".*\S.*"
                         maxLength={80}
                         placeholder={t('New board')}
                       />

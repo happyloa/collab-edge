@@ -130,3 +130,39 @@ test('returning from a board shows its new name and archived state', async ({
   await expect(page.getByText('No boards yet.')).toBeVisible();
   await expect(page.getByRole('link', { name: /Renamed/ })).toHaveCount(0);
 });
+
+test('a workspace created before the list first loads still appears', async ({
+  page,
+}) => {
+  await page.goto('/register');
+  await page.getByLabel('Your name').fill('Early creator');
+  await page
+    .getByLabel('Email address')
+    .fill(`early-${crypto.randomUUID()}@example.com`);
+  await page
+    .getByLabel('Password', { exact: true })
+    .fill('A-workspace-test-password-2026');
+  let created = false;
+  await page.route('**/api/workspaces', async (route) => {
+    if (route.request().method() === 'POST') created = true;
+    // A list requested before the workspace exists is still on its way.
+    if (created) await route.continue();
+  });
+  await page
+    .getByRole('button', { name: 'Create account', exact: true })
+    .click();
+  const name = page.getByLabel('New workspace', { exact: true });
+  await name.fill('   ');
+  await page.getByRole('button', { name: 'Create workspace' }).click();
+  expect(
+    await name.evaluate(
+      (field: HTMLInputElement) => field.validity.patternMismatch,
+    ),
+  ).toBe(true);
+  expect(created).toBe(false);
+  await name.fill('Early workspace');
+  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Early workspace', exact: true }),
+  ).toBeVisible();
+});

@@ -319,6 +319,7 @@ export const zh = {
   EDITOR: '編輯者',
   VIEWER: '檢視者',
   Remove: '移除',
+  'Confirm remove file': '確認移除檔案',
   'Confirm remove {name}': '確認移除 {name}',
   'Invite a registered teammate': '加入已註冊的團隊成員',
   'name@team.com': 'name@team.com',
