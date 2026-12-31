@@ -369,13 +369,12 @@ export function CardDialog({
     if (!content) return;
     function revealField(event: FocusEvent) {
       const version = (focusVersion.current += 1);
-      const field = event
-        .composedPath()
-        .find(
-          (target): target is HTMLElement =>
-            target instanceof HTMLElement &&
-            target.matches('input, select, textarea'),
-        );
+      const field = event.composedPath().find(
+        (target): target is HTMLElement =>
+          target instanceof HTMLElement &&
+          // A finished upload returns focus to the file input without scrolling.
+          target.matches('input:not([type="file"]), select, textarea'),
+      );
       if (!field) return;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {

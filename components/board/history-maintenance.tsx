@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../ui/providers';
 import { ApiErrorNotice } from '../ui/api-error-notice';
 import { useI18n } from '../ui/i18n';
+import { useRestoredFocus } from '../ui/use-restored-focus';
 import { useHydrated } from '../ui/use-hydrated';
 import { ApiError } from '../../src/lib/api-client';
 import type { HistoryRetention } from '../../src/boards/retention';
@@ -38,6 +39,7 @@ export function HistoryMaintenance({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  useRestoredFocus(pending || history.isFetching);
   function refresh() {
     if (pendingRef.current || !canOperate) return;
     setConfirmed(false);

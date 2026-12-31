@@ -4,6 +4,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '../ui/providers';
 import { ApiErrorNotice } from '../ui/api-error-notice';
 import { useI18n } from '../ui/i18n';
+import { useRestoredFocus } from '../ui/use-restored-focus';
 import type { BoardEvent } from '../../src/realtime/protocol';
 import { HistoryMaintenance } from './history-maintenance';
 import { DEMO } from '../../src/db/demo';
@@ -39,6 +40,7 @@ export function ActivityPanel({
       ),
     getNextPageParam: (lastPage) => lastPage.nextBefore ?? undefined,
   });
+  useRestoredFocus(history.isFetchingNextPage);
   const { data, error, isFetching, refetch } = history;
   // The socket keeps only the newest events, so a busy board can move past the
   // loaded history while the panel stays open. Ask once per missing range.

@@ -36,6 +36,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
 });
@@ -527,4 +528,17 @@ it('does not archive on a double-click', async () => {
   expect(mutate).not.toHaveBeenCalled();
   fireEvent.click(button('Confirm archive card'), { detail: 1 });
   await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+});
+
+it('scrolls to a text field that gets focus, but not to the file input after an upload', async () => {
+  const scrollIntoView = vi.fn();
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => (run(), 0));
+  open(undefined, { attachmentsEnabled: true });
+  const upload = screen.getByLabelText(/Upload a file/);
+  for (const control of [upload, field('Title')])
+    Object.defineProperty(control, 'scrollIntoView', { value: scrollIntoView });
+  upload.focus();
+  expect(scrollIntoView).not.toHaveBeenCalled();
+  field('Title').focus();
+  expect(scrollIntoView).toHaveBeenCalledTimes(1);
 });

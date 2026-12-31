@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useI18n } from '../ui/i18n';
+import { useRestoredFocus } from '../ui/use-restored-focus';
 import { api } from '../ui/providers';
 import { ApiErrorNotice } from '../ui/api-error-notice';
 import type { WorkspaceUsage } from '../../src/workspaces/usage';
@@ -52,6 +53,7 @@ export function Usage({ workspaceId }: { workspaceId: string }) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  useRestoredFocus(usage.isFetching);
   return (
     <section
       className="mt-8 border-t border-border pt-5"
