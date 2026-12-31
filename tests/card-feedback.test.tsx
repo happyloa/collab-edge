@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cardFieldStatus } from '../components/board/card-field-status';
+import { useCardDragging } from '../components/board/use-card-dragging';
 import { useCardMovement } from '../components/board/use-card-movement';
 import { BoardColumn } from '../components/board/board-column';
 import { LocaleProvider } from '../components/ui/i18n';
@@ -300,6 +301,32 @@ it('announces the position a dragged card will take, not the card it is over', (
     'Move cancelled. No destination selected.',
   );
 });
+it('puts a card dropped above the first one of a column before it', () => {
+  const cards = [
+    { ...card, id: 'first' },
+    { ...card, id: 'second', position: 1 },
+    // Not on the page, so it has no place to drop on.
+    { ...card, id: 'archived', archived: true, position: -1 },
+  ];
+  const { result } = renderHook(() => useCardDragging(cards, state.columns));
+  const rects = new Map([
+    ['backlog', new DOMRect(0, 0, 280, 400)],
+    ['second', new DOMRect(10, 150, 260, 80)],
+    ['first', new DOMRect(10, 60, 260, 80)],
+  ]);
+  const over = (y: number) =>
+    result.current.collisionDetection({
+      active: { id: 'second' },
+      // Its handle is at the top right.
+      collisionRect: new DOMRect(10, y - 25, 260, 80),
+      droppableRects: rects,
+      droppableContainers: [...rects.keys()].map((id) => ({ id })),
+      pointerCoordinates: { x: 250, y },
+    } as unknown as Parameters<typeof result.current.collisionDetection>[0])[0]
+      ?.id;
+  expect([2, 20, 55, 65].map(over)).toEqual(Array(4).fill('first'));
+  expect(over(350)).toBe('backlog');
+});
 function boardColumn(props: Partial<Parameters<typeof BoardColumn>[0]> = {}) {
   return (
     <BoardColumn
@@ -354,33 +381,107 @@ it('submits a column rename from the revision where typing began, then follows t
   await save();
   expect(mutate).toHaveBeenLastCalledWith(rename, 5);
 });
-it('does not let a second column rename conflict with the first one', async () => {
-  const mutate = vi.fn().mockResolvedValue(true);
-  const named = (revision: number, pending: Pending[]) =>
-    boardColumn({ revision, pending, mutate });
-  const own: Pending = {
-    state: 'pending',
-    mutation: {
-      clientMutationId: 'rename',
-      baseRevision: 1,
-      command: {
-        type: 'column.rename',
-        payload: { id: 'backlog', title: state.columns[0]!.title },
-      },
-    },
+const waiting = (command: Command, baseRevision = 1): Pending => ({
+  state: 'pending',
+  mutation: { clientMutationId: 'own', baseRevision, command },
+});
+it.each(['column.create', 'column.rename'] as const)(
+  'does not let a column rename conflict with an own %s before it',
+  async (type) => {
+    const mutate = vi.fn().mockResolvedValue(true);
+    const named = (revision: number, pending: Pending[]) =>
+      boardColumn({ revision, pending, mutate });
+    const { title } = state.columns[0]!;
+    const own = waiting({ type, payload: { id: 'backlog', title } });
+    const { rerender } = render(named(1, [own]));
+    const field = screen.getByDisplayValue<HTMLInputElement>('Backlog');
+    const save = () => act(async () => fireEvent.submit(field.form!));
+    fireEvent.input(field, { target: { value: ' Ideas ' } });
+    await save();
+    expect(mutate).not.toHaveBeenCalled();
+    expect(field.value).toBe(' Ideas ');
+    rerender(named(2, []));
+    await save();
+    // Trimmed as on the server, or its answer would look like another name.
+    expect(mutate.mock.calls).toEqual([
+      [
+        { type: 'column.rename', payload: { id: 'backlog', title: 'Ideas' } },
+        2,
+      ],
+    ]);
+  },
+);
+it('bases a column rename on an own earlier one that is still unconfirmed', async () => {
+  const mutate = vi.fn().mockResolvedValue(false);
+  const named = (title: string, revision: number, pending: Pending[] = []) =>
+    boardColumn({
+      column: { ...state.columns[0]!, title },
+      revision,
+      pending,
+      mutate,
+    });
+  const own = (baseRevision: number) => [
+    waiting(
+      { type: 'column.rename', payload: { id: 'backlog', title: 'Mine' } },
+      baseRevision,
+    ),
+  ];
+  // Revision 4 includes a name that this one hides.
+  const { rerender } = render(named('Mine', 4, own(3)));
+  const field = screen.getByDisplayValue<HTMLInputElement>('Mine');
+  const save = async () => {
+    await act(async () => fireEvent.submit(field.form!));
+    return mutate.mock.lastCall![1] as number;
   };
-  const { rerender } = render(named(1, [own]));
-  const field = screen.getByDisplayValue<HTMLInputElement>('Backlog');
-  const save = () => act(async () => fireEvent.submit(field.form!));
-  fireEvent.input(field, { target: { value: 'Ideas' } });
-  await save();
+  fireEvent.input(field, { target: { value: 'Mine, improved' } });
+  rerender(named('Theirs', 4));
+  expect(await save()).toBe(3);
+  // Retried and confirmed: the user's own change is no conflict.
+  rerender(named('Mine', 4, own(4)));
+  rerender(named('Mine', 5));
+  expect(await save()).toBe(5);
+  rerender(named('Theirs again', 6));
+  expect(await save()).toBe(3);
+});
+it('holds the removal of a column until own renames and moves are confirmed', () => {
+  const mutate = vi.fn().mockResolvedValue(true);
+  const column = (...commands: Command[]) =>
+    boardColumn({ pending: commands.map((own) => waiting(own)), mutate });
+  const title = 'Ideas';
+  const { rerender } = render(column());
+  const remove = screen.getByRole('button', { name: 'Remove empty column' });
+  for (const own of [
+    { type: 'column.create', payload: { id: 'backlog', title } },
+    { type: 'column.rename', payload: { id: 'backlog', title } },
+    // Moving any column renumbers this one.
+    { type: 'column.move', payload: { id: 'review', beforeId: 'backlog' } },
+  ] as const) {
+    rerender(column(own));
+    fireEvent.click(remove);
+    expect(remove.title).toBe('Waiting for server confirmation.');
+  }
   expect(mutate).not.toHaveBeenCalled();
-  expect(field.value).toBe('Ideas');
-  rerender(named(2, []));
-  await save();
+  rerender(column({ type: 'column.rename', payload: { id: 'review', title } }));
+  fireEvent.click(remove);
   expect(mutate.mock.calls).toEqual([
-    [{ type: 'column.rename', payload: { id: 'backlog', title: 'Ideas' } }, 2],
+    [{ type: 'column.remove', payload: { id: 'backlog' } }],
   ]);
+});
+it('keeps what is typed while a card is added, and a refused title', async () => {
+  const mutate = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false);
+  render(boardColumn({ mutate }));
+  const field = screen.getByPlaceholderText<HTMLInputElement>('Add a card…');
+  const add = async (title: string, next: string) => {
+    fireEvent.input(field, { target: { value: title } });
+    fireEvent.submit(field.form!);
+    expect(field.value).toBe('');
+    fireEvent.input(field, { target: { value: next } });
+    await act(async () => {});
+    return field.value;
+  };
+  expect(await add('Third', 'Fourth')).toBe('Fourth');
+  expect(await add('Fourth', '')).toBe('Fourth');
+  expect(await add('Fourth', 'Fifth')).toBe('Fourth Fifth');
 });
 it('says where a new card went when the filters hide it', async () => {
   const mutate = vi

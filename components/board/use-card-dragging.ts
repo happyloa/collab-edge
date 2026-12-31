@@ -114,12 +114,19 @@ export function useCardDragging(
         ({ id }) => id !== column.id && inColumn.has(id),
       );
       if (pointedCards.length > 0) return pointedCards;
-      return rectIntersection({
-        ...args,
-        droppableContainers: args.droppableContainers.filter(({ id }) =>
-          inColumn.has(id),
-        ),
-      });
+      const droppableContainers = args.droppableContainers.filter(({ id }) =>
+        inColumn.has(id),
+      );
+      const top = (id: UniqueIdentifier) =>
+        args.droppableRects.get(id)?.top ?? Infinity;
+      const [first] = droppableContainers
+        .filter(({ id }) => id !== column.id)
+        .sort((a, b) => top(a.id) - top(b.id));
+      // Over the column's title, a dragged card barely covers the first card,
+      // and the column would put it last.
+      if (first && args.pointerCoordinates.y < top(first.id))
+        return [{ id: first.id }];
+      return rectIntersection({ ...args, droppableContainers });
     },
     [cards, columns],
   );

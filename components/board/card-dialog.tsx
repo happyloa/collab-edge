@@ -42,7 +42,11 @@ type People = { id: string; name: string }[];
 
 /** What this card's own creation and edits still waiting for the server set. */
 function unconfirmedWrites(pending: Pending[], cardId: string) {
-  const writes: { id: string; fields: Partial<DraftFields> }[] = [];
+  const writes: {
+    id: string;
+    baseRevision: number;
+    fields: Partial<DraftFields>;
+  }[] = [];
   for (const { state, mutation } of pending) {
     const { command } = mutation;
     if (
@@ -52,6 +56,7 @@ function unconfirmedWrites(pending: Pending[], cardId: string) {
     )
       writes.push({
         id: mutation.clientMutationId,
+        baseRevision: mutation.baseRevision,
         // The server trims titles.
         fields: { ...command.payload, title: command.payload.title?.trim() },
       });
@@ -135,7 +140,16 @@ export function CardDialog({
   const [showUnsent, setShowUnsent] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [base] = useState(restoredDraft?.baseRevision ?? state.board.revision);
+  // An own change that is still unconfirmed can hide a teammate's newer value,
+  // which must not count as seen.
+  const [base] = useState(() =>
+    Math.min(
+      restoredDraft?.baseRevision ?? state.board.revision,
+      ...unconfirmedWrites(pending, initial.id).map(
+        ({ baseRevision }) => baseRevision,
+      ),
+    ),
+  );
   const [busy, setBusy] = useState(false);
   const [submittingFields, setSubmittingFields] = useState(false);
   const [beforeId, setBeforeId] = useState('');

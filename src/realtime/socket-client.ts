@@ -55,6 +55,23 @@ export function useBoard(
     );
     return next;
   }, []);
+  const storePending = useCallback(
+    (lease: DraftLease, { mutation, state, error }: Pending) =>
+      persist(() =>
+        saveDraft(lease, {
+          kind: 'mutation',
+          version: 1,
+          id: mutation.clientMutationId,
+          ownerId: actorId,
+          boardId: initial.board.id,
+          mutation,
+          state: state === 'recovered' ? 'pending' : state,
+          error: error?.slice(0, 1000),
+          updatedAt: Date.now(),
+        }),
+      ),
+    [actorId, initial.board.id, persist],
+  );
   const ownPresence = useRef<Pick<Presence, 'status' | 'selectedCardId'>>({
     status: 'active',
   });
@@ -126,22 +143,10 @@ export function useBoard(
             removeDraft(lease, item.mutation.clientMutationId),
           ).catch(() => {});
         else if (next !== item && next.state !== 'recovered')
-          void persist(() =>
-            saveDraft(lease, {
-              kind: 'mutation',
-              version: 1,
-              id: next.mutation.clientMutationId,
-              ownerId: actorId,
-              boardId: initial.board.id,
-              mutation: next.mutation,
-              state: next.state === 'recovered' ? 'pending' : next.state,
-              error: next.error?.slice(0, 1000),
-              updatedAt: Date.now(),
-            }),
-          ).catch(() => {});
+          void storePending(lease, next).catch(() => {});
       }
     },
-    [actorId, initial.board.id, persist],
+    [persist, storePending],
   );
   useEffect(() => {
     if (!draftLease) return;
@@ -149,6 +154,15 @@ export function useBoard(
     void listStoredDrafts(draftLease, initial.board.id)
       .then((entries) => {
         if (!active) return;
+        setDraftError('');
+        // Signing out has cleared the device, but not what this tab still lists.
+        for (const item of pendingRef.current)
+          if (
+            !entries.some(
+              (entry) => entry.id === item.mutation.clientMutationId,
+            )
+          )
+            void storePending(draftLease, item).catch(() => {});
         const restored: Pending[] = entries
           .filter((entry) => entry.kind === 'mutation')
           .map((entry) => ({
@@ -174,7 +188,7 @@ export function useBoard(
     return () => {
       active = false;
     };
-  }, [draftLease, initial.board.id, updatePending]);
+  }, [draftLease, initial.board.id, storePending, updatePending]);
   useEffect(() => {
     let stopped = false;
     let attempt = 0;
@@ -394,18 +408,7 @@ export function useBoard(
       return false;
     }
     try {
-      await persist(() =>
-        saveDraft(draftLease, {
-          kind: 'mutation',
-          version: 1,
-          id: mutation.clientMutationId,
-          ownerId: actorId,
-          boardId: initial.board.id,
-          mutation,
-          state: 'pending',
-          updatedAt: Date.now(),
-        }),
-      );
+      await storePending(draftLease, { mutation, state: 'pending' });
     } catch {
       return false;
     }
@@ -464,6 +467,7 @@ export function useBoard(
     activity,
     error,
     draftError,
+    clearDraftError: () => setDraftError(''),
     role,
     reconnect: () => setConnectionVersion((version) => version + 1),
     mutate,
@@ -471,6 +475,7 @@ export function useBoard(
       if (!draftLease) return;
       try {
         await persist(() => removeDraft(draftLease, id));
+        setDraftError('');
         clearErrorOf(
           pendingRef.current.find(
             (item) => item.mutation.clientMutationId === id,

@@ -22,11 +22,11 @@ Deleting a comment, removing a file or a member, archiving a card and leaving a 
 
 ## Board
 
-Each card has a move handle: Space picks it up, arrow keys move it (left and right jump between columns), Space drops it and Escape cancels. Screen readers hear the picked-up card, the destination and the confirmed result. Columns can be renamed, moved and removed from **Column options**, which closes on Escape, on a press elsewhere, when focus leaves it or when another column's options open. A card added while the filters hide it is named under the form that added it.
+Each card has a move handle: Space picks it up, arrow keys move it (left and right jump between columns), Space drops it and Escape cancels. Screen readers hear the picked-up card, the destination and the confirmed result. A card dropped anywhere above the first card of a column becomes the first. Columns can be renamed, moved and removed from **Column options**, which closes on Escape, on a press elsewhere, when focus leaves it or when another column's options open. The forms that add cards and columns empty at once, so the next title can be typed straight away; a refused title is put back in front of it. A card added while the filters hide it is named under the form that added it.
 
 A change waiting for the server is counted beside the workspace link, outside the page layout. Nothing above the columns may appear or disappear while a change is confirmed: the columns would move under a card being dragged and it would land in the wrong place. For the same reason, **Export board JSON** explains over the page why it has to wait. The button stays focusable and pressable then, marked `aria-disabled`.
 
-**Activity** opens below the columns, because its entries grow as changes are confirmed, and moves focus to its heading.
+**Board settings** opens above the columns and closes on a second press; opened again, it starts from the current name. **Activity** opens below the columns, because its entries grow as changes are confirmed, and moves focus to its heading.
 
 Conflicts, refused changes and connection errors appear above the columns. While none of them is on screen and no card is open, a small bar at the edge of the screen shows what the first one says, and **View details** scrolls to it and focuses it. The page never scrolls there by itself. The bar takes the top edge unless that would cover the control in use or the notice is further down.
 

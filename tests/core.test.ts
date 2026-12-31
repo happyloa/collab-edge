@@ -419,22 +419,27 @@ describe('security and synchronization', () => {
     expect(applyEvent(state, { ...event, revision: 2 })).toBe(state);
   });
 });
-describe('card archive', () => {
+describe.each(['card.archive', 'card.restore'] as const)('%s', (type) => {
+  const archived = type === 'card.restore';
   const later = { ...state, board: { ...state.board, revision: 3 } };
-  const archive = (card: Partial<Snapshot['cards'][number]>) =>
+  const change = (card: Partial<Snapshot['cards'][number]>) =>
     prepareMutation(
-      { ...later, cards: [{ ...state.cards[0], updatedRevision: 3, ...card }] },
+      {
+        ...later,
+        cards: [{ ...state.cards[0], archived, updatedRevision: 3, ...card }],
+      },
       {
         clientMutationId: crypto.randomUUID(),
         baseRevision: 2,
-        command: { type: 'card.archive', payload: { id: cardId } },
+        command: { type, payload: { id: cardId } },
       },
       actorId,
     );
+  // Archiving a card counts as such a change for its restore.
   it('is not blocked by a move made after the card was opened', () => {
-    expect(archive({ position: 4 }).cards?.[0]).toMatchObject({
+    expect(change({ position: 4 }).cards?.[0]).toMatchObject({
       id: cardId,
-      archived: true,
+      archived: !archived,
       updatedRevision: 4,
     });
   });
@@ -444,7 +449,7 @@ describe('card archive', () => {
     'assigneeRevision',
     'dueDateRevision',
   ])('still conflicts with unseen content: %s', (field) => {
-    expect(() => archive({ [field]: 3 })).toThrow(ConflictError);
+    expect(() => change({ [field]: 3 })).toThrow(ConflictError);
   });
 });
 it('explains that archived cards keep a column from being removed', () => {
