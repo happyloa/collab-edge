@@ -4,26 +4,30 @@ import Link from 'next/link';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { DndContext, type DragEndEvent } from '@dnd-kit/core';
-import { ArrowLeft, Activity, Download, Plus, Settings2 } from 'lucide-react';
+import { ArrowLeft, Activity, Plus, Settings2 } from 'lucide-react';
 import { api } from '../ui/providers';
 import { ApiErrorNotice } from '../ui/api-error-notice';
 import { ApiError } from '../../src/lib/api-client';
 import { ThemeToggle } from '../ui/theme';
 import { BrandMark } from '../ui/brand-mark';
 import { ConnectionStatus } from '../ui/connection-status';
+import { NotFoundMessage } from '../ui/not-found-message';
+import { PageShell } from '../ui/page-shell';
 import { CardDialog } from './card-dialog';
 import { ActivityPanel } from './activity-panel';
 import { AttemptedChange } from './attempted-change';
 import { BoardColumn, CardDragOverlay } from './board-column';
 import { BoardFilters } from './board-filters';
 import { BoardSettings } from './board-settings';
+import { ExportButton } from './export-button';
+import { NoticeBar } from './notice-bar';
 import { useBoardExport } from './use-board-export';
 import type { BoardData, Card } from './types';
 import { useBoardDrafts } from './use-board-drafts';
 import { useCardDragging } from './use-card-dragging';
 import { dropAnchor, useCardMovement } from './use-card-movement';
 import type { CardDraft } from '../../src/drafts/store';
-import { useBoard } from '../../src/realtime/socket-client';
+import { useBoard, type Pending } from '../../src/realtime/socket-client';
 import { matchesCard, localToday } from '../../src/realtime/card-filters';
 import { byPosition } from '../../src/realtime/board-reducer';
 import type { Snapshot } from '../../src/realtime/protocol';
@@ -32,6 +36,26 @@ function focusCardDialogClose(button: HTMLButtonElement) {
     .closest('dialog')
     ?.querySelector<HTMLButtonElement>('[data-card-dialog-close]')
     ?.focus();
+}
+/** Names the browser tab; an empty title leaves it alone. */
+function useTabTitle(name: string) {
+  useEffect(() => {
+    if (!name) return;
+    const title = `${name} · CollabEdge`;
+    const previous = document.title;
+    document.title = title;
+    return () => {
+      // A page navigated to may already have set its own title.
+      if (document.title === title) document.title = previous;
+    };
+  }, [name]);
+}
+function unsavedTitle(item: Pending) {
+  return item.state === 'conflicted'
+    ? 'Edit conflict'
+    : item.state === 'recovered'
+      ? 'Recovered edit — review before sending'
+      : 'Could not save';
 }
 export function BoardLoader({
   id,
@@ -47,15 +71,26 @@ export function BoardLoader({
     queryFn: ({ signal }) =>
       api<BoardData>(`/api/boards/${encodeURIComponent(id)}`, { signal }),
   });
-  if (query.error && !query.data)
+  const failed = Boolean(query.error && !query.data);
+  const status = query.error instanceof ApiError ? query.error.status : 0;
+  const heading = t(
+    status === 404 ? 'Page not found' : 'This board could not be opened',
+  );
+  useTabTitle(failed ? heading : '');
+  if (failed && status === 404) return <NotFoundMessage />;
+  if (failed)
     return (
-      <main id="main-content" tabIndex={-1} className="p-10">
+      <PageShell>
+        <h1 className="mb-6 text-4xl font-semibold">{heading}</h1>
         <ApiErrorNotice
           error={query.error}
-          onRetry={() => void query.refetch()}
+          // Asking again does not grant access.
+          onRetry={status === 403 ? undefined : () => void query.refetch()}
         />
-        <Link href="/workspaces">{t('Back to workspaces')}</Link>
-      </main>
+        <Link href="/workspaces" className="button secondary mt-6">
+          {t('Back to workspaces')}
+        </Link>
+      </PageShell>
     );
   if (!query.data)
     return (
@@ -118,18 +153,12 @@ function Board({
     Number(Boolean(assignee)) +
     Number(Boolean(due));
   const today = localToday();
+  const matches = (card: Card) =>
+    matchesCard(card, search, assignee, due, today);
   const [settings, setSettings] = useState<Snapshot['board'] | null>(null);
   const readOnly =
     (live.role ?? initial.role) === 'VIEWER' || state.board.archived;
-  const title = `${state.board.name} · CollabEdge`;
-  useEffect(() => {
-    const previous = document.title;
-    document.title = title;
-    return () => {
-      // A page navigated to may already have set its own title.
-      if (document.title === title) document.title = previous;
-    };
-  }, [title]);
+  useTabTitle(state.board.name);
   // People arrive only with the board request, so ask again once for each
   // person who appears later. Unknown people in the first snapshot have left.
   const askedPeople = useRef<Set<string> | null>(null);
@@ -203,6 +232,17 @@ function Board({
   const savingCount = live.pending.filter(
     (item) => item.state === 'pending',
   ).length;
+  const unsaved = live.pending.filter((item) => item.state !== 'pending');
+  // A rejected change has its own notice; reconnecting would not help it.
+  const connectionError = unsaved.some(
+    (item) => item.state === 'failed' && item.error === live.error,
+  )
+    ? ''
+    : live.error;
+  // What the first notice above the columns says.
+  const noticeMessage = connectionError
+    ? errorText(connectionError)
+    : t(live.draftError || (unsaved[0] ? unsavedTitle(unsaved[0]) : ''));
   const canExport = live.status === 'Connected' && live.pending.length === 0;
   const { exporting, exportError, exportBoard } = useBoardExport(
     state,
@@ -267,7 +307,7 @@ function Board({
         </div>
       </header>
       <main id="main-content" tabIndex={-1} className="px-4 pb-6 sm:px-6">
-        <div className="motion-reveal flex flex-wrap items-end justify-between gap-x-4 gap-y-3 pt-6 pb-4">
+        <div className="motion-reveal relative flex flex-wrap items-end justify-between gap-x-4 gap-y-3 pt-6 pb-4">
           <div className="min-w-0">
             <div className="relative mb-2 w-fit text-xs text-muted">
               <Link
@@ -322,20 +362,11 @@ function Board({
               <Activity size={16} aria-hidden="true" />
               <span className="max-sm:sr-only">{t('Activity')}</span>
             </button>
-            <button
-              className="button ghost"
-              onClick={exportBoard}
-              disabled={exporting || !canExport}
-              aria-busy={exporting}
-              title={t(
-                canExport
-                  ? 'Exports current board data without attachment files.'
-                  : 'Connect and finish pending edits before exporting.',
-              )}
-            >
-              <Download size={16} aria-hidden="true" />
-              <span className="max-sm:sr-only">{t('Export board JSON')}</span>
-            </button>
+            <ExportButton
+              ready={canExport}
+              exporting={exporting}
+              onExport={exportBoard}
+            />
           </div>
         </div>
         <ApiErrorNotice error={exportError} className="mb-4" />
@@ -422,24 +453,26 @@ function Board({
             close={() => setSettings(null)}
           />
         )}
-        <ApiErrorNotice
-          error={
-            // A rejected change has its own notice below; reconnecting would
-            // not help it.
-            !live.pending.some(
-              (p) => p.state === 'failed' && p.error === live.error,
-            ) &&
-            live.error &&
-            (live.status === 'Access expired'
-              ? new ApiError(live.error, 401, 'UNAUTHENTICATED')
-              : live.error)
-          }
-          className="mb-4"
-          retryLabel="Reconnect board"
-          onRetry={live.reconnect}
-        />
+        {connectionError && (
+          <div data-board-notice tabIndex={-1} className="mb-4">
+            <ApiErrorNotice
+              error={
+                live.status === 'Access expired'
+                  ? new ApiError(connectionError, 401, 'UNAUTHENTICATED')
+                  : connectionError
+              }
+              retryLabel="Reconnect board"
+              onRetry={live.reconnect}
+            />
+          </div>
+        )}
         {(drafts.error || live.draftError) && (
-          <p role="alert" className="notice mb-4">
+          <p
+            role="alert"
+            data-board-notice={live.draftError ? '' : undefined}
+            tabIndex={-1}
+            className="notice mb-4"
+          >
             {t(drafts.error || live.draftError)}
           </p>
         )}
@@ -499,62 +532,52 @@ function Board({
             })}
           </section>
         )}
-        {live.pending
-          .filter((p) => p.state !== 'pending')
-          .map((p) => (
-            <div
-              key={p.mutation.clientMutationId}
-              role="alert"
-              className="notice attention mb-4"
-            >
-              <strong>
-                {t(
-                  p.state === 'conflicted'
-                    ? 'Edit conflict'
-                    : p.state === 'recovered'
-                      ? 'Recovered edit — review before sending'
-                      : 'Could not save',
-                )}
-              </strong>
-              <p className="my-2">{errorText(p.error)}</p>
-              <AttemptedChange
-                command={p.mutation.command}
-                state={state}
-                people={initial.people}
-              />
-              <div className="mt-3 flex flex-wrap gap-4">
-                {p.state === 'conflicted' &&
-                  p.mutation.command.type === 'card.update' &&
-                  (() => {
-                    const card = state.cards.find(
-                      (item) => item.id === p.mutation.command.payload.id,
-                    );
-                    return card ? (
-                      <button
-                        className="button secondary"
-                        onClick={() => {
-                          setRestoredDraft(null);
-                          setSelected({ ...card });
-                        }}
-                      >
-                        {t('Review draft')}
-                      </button>
-                    ) : null;
-                  })()}
-                <button
-                  className="button secondary"
-                  onClick={() => live.retry(p)}
-                >
-                  {t('Retry my draft')}
-                </button>
-                <button
-                  onClick={() => live.dismiss(p.mutation.clientMutationId)}
-                >
-                  {t('Discard draft')}
-                </button>
-              </div>
+        {unsaved.map((p) => (
+          <div
+            key={p.mutation.clientMutationId}
+            role="alert"
+            data-board-notice
+            tabIndex={-1}
+            className="notice attention mb-4"
+          >
+            <strong>{t(unsavedTitle(p))}</strong>
+            <p className="my-2">{errorText(p.error)}</p>
+            <AttemptedChange
+              command={p.mutation.command}
+              state={state}
+              people={initial.people}
+            />
+            <div className="mt-3 flex flex-wrap gap-4">
+              {p.state === 'conflicted' &&
+                p.mutation.command.type === 'card.update' &&
+                (() => {
+                  const card = state.cards.find(
+                    (item) => item.id === p.mutation.command.payload.id,
+                  );
+                  return card ? (
+                    <button
+                      className="button secondary"
+                      onClick={() => {
+                        setRestoredDraft(null);
+                        setSelected({ ...card });
+                      }}
+                    >
+                      {t('Review draft')}
+                    </button>
+                  ) : null;
+                })()}
+              <button
+                className="button secondary"
+                onClick={() => live.retry(p)}
+              >
+                {t('Retry my draft')}
+              </button>
+              <button onClick={() => live.dismiss(p.mutation.clientMutationId)}>
+                {t('Discard draft')}
+              </button>
             </div>
-          ))}
+          </div>
+        ))}
         <DndContext
           {...dragging}
           onDragEnd={dragEnd}
@@ -593,14 +616,16 @@ function Board({
                 column={column}
                 index={index}
                 columns={columns}
+                revision={state.board.revision}
                 cards={state.cards
                   .filter(
                     (c) =>
-                      c.columnId === column.id &&
-                      !c.archived &&
-                      matchesCard(c, search, assignee, due, today),
+                      c.columnId === column.id && !c.archived && matches(c),
                   )
                   .sort(byPosition)}
+                hiddenCards={state.cards.filter(
+                  (c) => c.columnId === column.id && !c.archived && !matches(c),
+                )}
                 readOnly={readOnly}
                 filtered={filtered}
                 people={initial.people}
@@ -656,6 +681,16 @@ function Board({
             commentCounts={commentCounts}
           />
         </DndContext>
+        {noticeMessage && !selected && (
+          <NoticeBar
+            message={noticeMessage}
+            noticeIds={[
+              connectionError && 'connection',
+              live.draftError && 'draft',
+              ...unsaved.map((item) => item.mutation.clientMutationId),
+            ].join()}
+          />
+        )}
         <p role="status" aria-label={t('Card movement')} className="sr-only">
           {selected ? '' : movement.message}
         </p>

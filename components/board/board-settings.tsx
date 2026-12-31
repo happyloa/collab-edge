@@ -67,11 +67,13 @@ export function BoardSettings({
             ref={confirmButton}
             className="button secondary"
             onClick={async () => {
+              // Not from `initial.revision`: every change since these settings
+              // were opened, one's own included, would be a conflict.
               if (
-                await mutate(
-                  { type: 'board.archive', payload: { id: initial.id } },
-                  initial.revision,
-                )
+                await mutate({
+                  type: 'board.archive',
+                  payload: { id: initial.id },
+                })
               )
                 close();
             }}

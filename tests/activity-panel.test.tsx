@@ -8,7 +8,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ActivityPanel } from '../components/board/activity-panel';
 import { Providers } from '../components/ui/providers';
 import type { BoardEvent } from '../src/realtime/protocol';
@@ -26,9 +26,16 @@ function event(revision: number): BoardEvent {
     createdAt: '2026-10-06T00:00:00Z',
   };
 }
+const scrollIntoView = vi.fn();
+beforeEach(() => {
+  // jsdom has no layout and leaves this out.
+  Element.prototype.scrollIntoView = scrollIntoView;
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  scrollIntoView.mockReset();
 });
 
 it('fetches only when opened and keeps deduplicated history during next-page failure and retry', async () => {
@@ -70,8 +77,12 @@ it('fetches only when opened and keeps deduplicated history during next-page fai
   await act(async () => {});
   expect(fetch).not.toHaveBeenCalled();
   expect(screen.queryByRole('region')).not.toBeInTheDocument();
+  expect(scrollIntoView).not.toHaveBeenCalled();
   rerender(content(true));
   const panel = await screen.findByRole('region', { name: 'Recent activity' });
+  // It opens below the columns, where nothing would seem to have happened.
+  expect(within(panel).getByRole('heading')).toHaveFocus();
+  expect(scrollIntoView.mock.contexts).toEqual([panel]);
   await waitFor(() =>
     expect(within(panel).getAllByRole('listitem')).toHaveLength(3),
   );
@@ -88,6 +99,7 @@ it('fetches only when opened and keeps deduplicated history during next-page fai
   await waitFor(() =>
     expect(within(panel).getAllByRole('listitem')).toHaveLength(4),
   );
+  expect(scrollIntoView).toHaveBeenCalledTimes(1);
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
     `/api/boards/${boardId}/activity?limit=30`,
     `/api/boards/${boardId}/activity?limit=30&before=2`,

@@ -55,6 +55,14 @@ export function ActivityPanel({
     refilledFor.current = oldestLive;
     void refetch({ cancelRefetch: false });
   }, [open, data, error, isFetching, refetch, liveEvents]);
+  // The panel opens below the columns, which can be more than a screen away.
+  const panel = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    heading.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [open]);
   const activity = useMemo(
     () =>
       [
@@ -70,10 +78,17 @@ export function ActivityPanel({
   if (!open) return null;
   return (
     <section
+      ref={panel}
       aria-labelledby="board-activity-title"
-      className="surface motion-reveal p-6"
+      // Leaves room to scroll to the panel before its entries have loaded.
+      className={`surface motion-reveal scroll-mt-4 p-6 ${history.isPending ? 'min-h-96' : ''}`}
     >
-      <h2 id="board-activity-title" className="font-semibold">
+      <h2
+        ref={heading}
+        id="board-activity-title"
+        tabIndex={-1}
+        className="w-fit font-semibold"
+      >
         {t('Recent activity')}
       </h2>
       {!!history.data?.pages[0]?.prunedThroughRevision && (

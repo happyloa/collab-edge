@@ -161,6 +161,50 @@ test('reconnecting under another account preserves the draft without submitting 
   ).toBe(card.description);
 });
 
+test('a board that cannot be opened explains itself and offers a retry only when one can help', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try as Alice' }).click();
+  await expect(page).toHaveURL(/\/boards\/[0-9a-f-]+$/);
+  const boardUrl = page.url();
+  const retry = page.getByRole('button', { name: 'Try again' });
+
+  const malformed = await page.goto('/boards/abc');
+  expect(malformed!.status()).toBe(404);
+  const missing = page.getByRole('heading', { name: 'Page not found' });
+  await expect(missing).toBeVisible();
+  await expect(page).toHaveTitle('Page not found · CollabEdge');
+  await page.goto(`/boards/${crypto.randomUUID()}`);
+  await expect(missing).toBeVisible();
+  await expect(page).toHaveTitle('Page not found · CollabEdge');
+  await expect(retry).toHaveCount(0);
+
+  let status = 403;
+  await page.route('**/api/boards/*', (route) =>
+    route.fulfill({ status, json: { error: 'Workspace access denied' } }),
+  );
+  await page.goto(boardUrl);
+  await expect(pageAlert(page)).toContainText('Workspace access denied');
+  await expect(
+    page.getByRole('heading', { name: 'This board could not be opened' }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle('This board could not be opened · CollabEdge');
+  await expect(
+    page.getByRole('link', { name: 'Back to workspaces' }),
+  ).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  status = 503;
+  await page.reload();
+  await expect(retry).toBeVisible();
+  await page.unroute('**/api/boards/*');
+  await retry.click();
+  await expect(
+    page.getByRole('heading', { name: 'Website Launch', exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle('Website Launch · CollabEdge');
+});
+
 test('the workspace page separates loading and failure from having no workspaces', async ({
   page,
 }) => {

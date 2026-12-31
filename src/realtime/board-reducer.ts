@@ -134,6 +134,9 @@ export function optimistic(
         ),
       };
     case 'column.remove':
+      // The server refuses this, so do not preview the loss of the cards.
+      if (state.cards.some((card) => card.columnId === c.payload.id))
+        return state;
       return applyPatch(state, { removedColumns: [c.payload.id] });
     case 'column.move':
       return {

@@ -300,23 +300,83 @@ it('announces the position a dragged card will take, not the card it is over', (
     'Move cancelled. No destination selected.',
   );
 });
+function boardColumn(props: Partial<Parameters<typeof BoardColumn>[0]> = {}) {
+  return (
+    <BoardColumn
+      column={state.columns[0]!}
+      index={0}
+      columns={state.columns}
+      revision={1}
+      cards={[card]}
+      hiddenCards={[]}
+      readOnly={false}
+      filtered={false}
+      people={[]}
+      commentCounts={new Map()}
+      pending={[]}
+      mutate={vi.fn().mockResolvedValue(true)}
+      openCard={vi.fn()}
+      {...props}
+    />
+  );
+}
+it('submits a column rename from the revision where typing began, then follows the current name', async () => {
+  const mutate = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+  const named = (title: string, revision: number) =>
+    boardColumn({
+      column: { ...state.columns[0]!, title },
+      revision,
+      mutate,
+    });
+  const { rerender } = render(named('Backlog', 1));
+  const field = screen.getByDisplayValue<HTMLInputElement>('Backlog');
+  const save = async () => {
+    await act(async () => fireEvent.submit(field.form!));
+  };
+  fireEvent.input(field, { target: { value: 'To d' } });
+  rerender(named('Doing', 2));
+  fireEvent.input(field, { target: { value: 'To do' } });
+  // The first answer is a refusal, which must keep both text and revision.
+  await save();
+  await save();
+  const rename = {
+    type: 'column.rename',
+    payload: { id: 'backlog', title: 'To do' },
+  };
+  expect(mutate.mock.calls).toEqual([
+    [rename, 1],
+    [rename, 1],
+  ]);
+  expect(field.value).toBe('Doing');
+  rerender(named('Later', 5));
+  expect(field.value).toBe('Later');
+  fireEvent.input(field, { target: { value: 'To do' } });
+  await save();
+  expect(mutate).toHaveBeenLastCalledWith(rename, 5);
+});
+it('says where a new card went when the filters hide it', async () => {
+  const mutate = vi
+    .fn<Parameters<typeof BoardColumn>[0]['mutate']>()
+    .mockResolvedValue(true);
+  const props = { filtered: true, cards: [], mutate };
+  const { rerender } = render(boardColumn(props));
+  const field = screen.getByPlaceholderText<HTMLInputElement>('Add a card…');
+  const status = screen.getByRole('status');
+  fireEvent.input(field, { target: { value: 'Plan' } });
+  await act(async () => fireEvent.submit(field.form!));
+  const id = mutate.mock.calls[0]![0].payload.id;
+  const added = { ...card, id, title: 'Plan' };
+  // Shown in the column, so there is nothing to explain.
+  rerender(boardColumn({ ...props, cards: [added] }));
+  expect(status.textContent).toBe('');
+  rerender(boardColumn({ ...props, hiddenCards: [card, added] }));
+  expect(status.textContent).toBe('Added Plan. Clear filters to see it.');
+  fireEvent.input(field, { target: { value: 'N' } });
+  expect(status.textContent).toBe('');
+});
 it('translates the drag handle role and rejects blank titles before submitting', () => {
   render(
-    <LocaleProvider initialLocale="zh-TW">
-      <BoardColumn
-        column={state.columns[0]!}
-        index={0}
-        columns={state.columns}
-        cards={[card]}
-        readOnly={false}
-        filtered={false}
-        people={[]}
-        commentCounts={new Map()}
-        pending={[]}
-        mutate={vi.fn().mockResolvedValue(true)}
-        openCard={vi.fn()}
-      />
-    </LocaleProvider>,
+    <LocaleProvider initialLocale="zh-TW">{boardColumn()}</LocaleProvider>,
   );
   expect(
     screen

@@ -46,6 +46,8 @@ Title, description, assignee and due date keep separate revision markers, so an 
 
 A comment's body has its own marker. An edit or removal whose base revision is older than the last edit conflicts, which happens when the author has the same comment open in two tabs or an owner deletes a comment the author has just changed. Saving an unchanged body commits no edit, and removing a comment that is already gone succeeds as a no-op.
 
+A column or board rename is based on the revision at which its editing began, so it conflicts when someone else renamed the same thing in the meantime. Archiving a board is based on the current revision and conflicts only with a change the browser has not received yet.
+
 Creates rebase while their parent exists. Moves use authoritative neighbor ordering and rebase while the entity and destination exist; new cards and columns are placed after the highest existing position. Deleted parents reject dependent commands. Archiving a card conflicts when its title, description, assignee or due date changed after the base revision; a move alone does not block it, because moves also renumber neighboring cards. Removing a renamed or moved column conflicts, and columns must hold no cards, archived ones included, before removal so cards, comments and files are never deleted silently. Already-archived cards and already-removed columns produce an idempotent no-op event for a new mutation ID.
 
 Every accepted new mutation ID increments the board revision once. Idempotency is scoped to board and mutation UUID, and a UUID already used by another actor is rejected. Pending commands keep their UUID across reconnects, so an uncertain acknowledgement cannot duplicate data.
