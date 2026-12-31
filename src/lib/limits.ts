@@ -1,6 +1,5 @@
 /** Product quotas are enforced on the server, including demo traffic. */
 export const LIMITS = Object.freeze({
-  users: 100,
   workspacesPerUser: 3,
   membersPerWorkspace: 10,
   boardsPerWorkspace: 5,
@@ -13,6 +12,5 @@ export const LIMITS = Object.freeze({
   eventsPerBoard: 5000,
   socketsPerBoard: 20,
   messagesPerMinute: 60,
-  mutationsPerDay: 2000,
   requestBytes: 32 * 1024,
 });

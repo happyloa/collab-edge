@@ -58,7 +58,7 @@ export const pendingDraftSchema = z
   .strict()
   .refine((entry) => entry.id === entry.mutation.clientMutationId);
 export const storedDraftSchema = z.union([draftSchema, pendingDraftSchema]);
-export type PendingDraft = z.infer<typeof pendingDraftSchema>;
+type PendingDraft = z.infer<typeof pendingDraftSchema>;
 export type StoredDraft = CardDraft | PendingDraft;
 const leaseSchema = z.object({ ownerId: id, epoch: id }).strict();
 

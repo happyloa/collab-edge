@@ -20,7 +20,7 @@ import { confirmPassword } from './reauth';
 
 const demoIds = new Set([DEMO.owner, DEMO.Alice, DEMO.Bob]);
 const credentials = z.object({
-  email: z.email().trim().toLowerCase().max(254),
+  email: z.email().toLowerCase().max(254),
   password: z.string().min(12).max(128),
   name: z.string().trim().min(1).max(80).optional(),
 });

@@ -78,7 +78,7 @@ const action = z.discriminatedUnion('action', [
   }),
   z.object({
     action: z.literal('invite'),
-    email: z.email().trim().toLowerCase(),
+    email: z.email().toLowerCase(),
     role: z.enum(['EDITOR', 'VIEWER']),
   }),
   z.object({
