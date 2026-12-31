@@ -1,7 +1,10 @@
 import { env } from 'cloudflare:workers';
-import { evictDurableObject } from 'cloudflare:test';
+import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
 import { POST as uploadRoute } from '../app/api/cards/[cardId]/attachments/route';
-import { DELETE as removeRoute } from '../app/api/attachments/[attachmentId]/route';
+import {
+  GET as downloadRoute,
+  DELETE as removeRoute,
+} from '../app/api/attachments/[attachmentId]/route';
 import { it, expect, beforeEach } from 'vitest';
 import { POST as demoRoute } from '../app/api/auth/demo/route';
 import { createSession } from '../src/auth/session';
@@ -612,6 +615,37 @@ it('tells a throttled demo visitor when to try again', async () => {
     code: 'RATE_LIMITED',
   });
 });
+async function setDailyUse(limiterName: string, count: number) {
+  const limiter = env.AUTH_LIMITER.getByName(limiterName);
+  await limiter.consume({ limit: 1, windowMs: 86400000 });
+  await runInDurableObject(limiter, (_, state) => {
+    state.storage.sql.exec('UPDATE rate SET count=?', count);
+  });
+}
+it('reports an exhausted daily demo allowance as a usage limit, not a throttle', async () => {
+  await setDailyUse('demo-global', 100);
+  try {
+    const response = await demoRoute(
+      new Request('https://test.dev/api/auth/demo', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://test.dev',
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': crypto.randomUUID(),
+        },
+        body: JSON.stringify({ person: 'Alice' }),
+      }),
+    );
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBeNull();
+    expect(await response.json()).toEqual({
+      error: 'Daily demo session quota reached',
+      code: 'USAGE_LIMIT',
+    });
+  } finally {
+    await setDailyUse('demo-global', 0);
+  }
+});
 it('resumes hibernated sockets without losing ordering or deduplication', async () => {
   const f = await fixture();
   try {
@@ -740,6 +774,18 @@ it('reports why the room refused an attachment instead of a generic failure', as
     const created = await upload('text/plain');
     expect(created.status).toBe(201);
     const { id } = (await created.json()) as { id: string };
+    await setDailyUse('r2-operations', 1000);
+    const refused = await downloadRoute(
+      new Request(`https://test.dev/api/attachments/${id}`, {
+        headers: { Cookie: cookie },
+      }),
+    );
+    await setDailyUse('r2-operations', 0);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({
+      error: 'Daily attachment operation limit reached',
+      code: 'USAGE_LIMIT',
+    });
     f.mutate({ type: 'board.archive', payload: { id: f.boardId } }, 2);
     await f.next('ack');
     const removed = await removeRoute(

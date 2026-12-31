@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assert, AppError, isGuardFailure } from '../lib/errors';
+import { LIMITS } from '../lib/limits';
 import {
   ownerWriteGuard,
   guardedWorkspaceWrite,
@@ -135,6 +136,8 @@ function writeGuard(db: D1Database, job: Job, actorId: string) {
       job.received_count,
     );
 }
+const workspaceFull =
+  'This workspace already has the maximum of 5 boards, including archived ones. Restore into another workspace.';
 export function restoreError(error: unknown): AppError {
   if (error instanceof AppError) return error;
   if (error instanceof z.ZodError)
@@ -146,6 +149,8 @@ export function restoreError(error: unknown): AppError {
       'Database daily capacity reached. Try again tomorrow.',
       'USAGE_LIMIT',
     );
+  if (/Board quota reached/.test(message))
+    return new AppError(429, workspaceFull, 'USAGE_LIMIT');
   if (/(quota|budget|capacity|limit) reached/i.test(message))
     return new AppError(
       429,
@@ -244,6 +249,18 @@ export async function startRestore(
         )
         .bind(now),
     ]);
+    // Finalizing would refuse this anyway, but only after the whole upload had
+    // spent the daily row budget and held the site's one staging slot.
+    const boardCount = await db
+      .prepare('SELECT COUNT(*) AS count FROM boards WHERE workspace_id=?')
+      .bind(workspaceId)
+      .first<number>('count');
+    assert(
+      Number(boardCount) < LIMITS.boardsPerWorkspace,
+      429,
+      workspaceFull,
+      'USAGE_LIMIT',
+    );
     await guardedWorkspaceWrite(db, ownerWriteGuard(db, workspaceId, actorId), [
       db
         .prepare(

@@ -71,6 +71,26 @@ export function memberWriteGuard(
     .bind(workspaceId, userId);
 }
 
+// Fixed caps from drizzle/0001_safety_guards.sql. Waiting never frees them, so
+// they must not reach people as the generic "try again later" usage notice.
+const capMessages: [RegExp, string][] = [
+  [/Workspace quota reached/, 'You already own the maximum of 3 workspaces.'],
+  [
+    /Member quota reached/,
+    'This workspace already has the maximum of 10 members. Remove a member before adding another.',
+  ],
+  [
+    /Board quota reached/,
+    'This workspace already has the maximum of 5 boards, including archived ones.',
+  ],
+];
+/** Names the fixed cap that refused a write; other errors pass unchanged. */
+export function capError(error: unknown) {
+  if (!(error instanceof Error)) return error;
+  const cap = capMessages.find(([trigger]) => trigger.test(error.message));
+  return cap ? new AppError(429, cap[1], 'USAGE_LIMIT') : error;
+}
+
 export async function guardedWorkspaceWrite(
   binding: D1Database,
   guard: D1PreparedStatement,
@@ -90,6 +110,6 @@ export async function guardedWorkspaceWrite(
       );
     if (error instanceof Error && /Account deleted/i.test(error.message))
       throw new AppError(409, 'This account is unavailable');
-    throw error;
+    throw capError(error);
   }
 }

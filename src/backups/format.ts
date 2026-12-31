@@ -64,6 +64,8 @@ export const backupComment = snapshotSchema.shape.comments.element
       .max(2000)
       .refine((value) => value.trim().length > 0),
     createdAt: timestamp,
+    // An empty name would show the comment as the restoring owner's own words.
+    importedAuthorName: z.string().min(1).max(80).optional(),
     bodyRevision: safeRevision.optional(),
     editedAt: timestamp.optional(),
   })

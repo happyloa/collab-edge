@@ -30,6 +30,8 @@ const errors: Record<string, string> = {
     '資料庫已達每日限額，請保留備份並於明天再試。',
   'Restore capacity reached. Keep the backup and try again later.':
     '還原已達容量上限，請保留備份並稍後再試。',
+  'This workspace already has the maximum of 5 boards, including archived ones. Restore into another workspace.':
+    '此工作區的看板已達上限（5 個，包含已封存的看板），請改在其他工作區還原。',
   'Another restore needs to finish or be cleaned up first.':
     '請先完成其他還原，或清除其暫存資料。',
   'Restore state or workspace ownership changed.':
@@ -100,6 +102,12 @@ const errors: Record<string, string> = {
   'Only the owner can manage members': '只有擁有者可以管理成員',
   'This user must register first': '此使用者必須先註冊帳號',
   'Already a member': '此使用者已是成員',
+  'You already own the maximum of 3 workspaces.':
+    '你擁有的工作區已達上限（3 個）。',
+  'This workspace already has the maximum of 10 members. Remove a member before adding another.':
+    '此工作區的成員已達上限（10 人），請先移除一位成員再新增。',
+  'This workspace already has the maximum of 5 boards, including archived ones.':
+    '此工作區的看板已達上限（5 個，包含已封存的看板）。',
   'Owners must retain workspace ownership': '擁有者目前無法離開自己的工作區',
   'The shared demo workspace cannot be left': '無法離開共用示範工作區',
   'The owner cannot be removed or demoted': '無法移除擁有者或降低其權限',

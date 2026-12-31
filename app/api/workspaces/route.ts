@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { workspaces, members } from '../../../src/db/schema';
 import { requireUser } from '../../../src/auth/session';
 import { body, route } from '../../../src/lib/http';
+import { capError } from '../../../src/workspaces/guarded-writes';
 export const GET = route(async (request) => {
   const user = await requireUser(request);
   const rows = await drizzle(env.DB)
@@ -22,11 +23,15 @@ export const POST = route(async (request) => {
   );
   const db = drizzle(env.DB);
   const id = crypto.randomUUID();
-  await db.batch([
-    db.insert(workspaces).values({ id, name: data.name, ownerId: user.id }),
-    db
-      .insert(members)
-      .values({ workspaceId: id, userId: user.id, role: 'OWNER' }),
-  ]);
+  try {
+    await db.batch([
+      db.insert(workspaces).values({ id, name: data.name, ownerId: user.id }),
+      db
+        .insert(members)
+        .values({ workspaceId: id, userId: user.id, role: 'OWNER' }),
+    ]);
+  } catch (error) {
+    throw capError(error);
+  }
   return Response.json({ id }, { status: 201 });
 });
