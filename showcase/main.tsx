@@ -68,6 +68,12 @@ function Showcase() {
   } | null>(null);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
+  const [refusals, setRefusals] = useState(0);
+  const dialogTop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The reason appears there, while the save button is often scrolled below.
+    dialogTop.current?.scrollIntoView({ block: 'nearest' });
+  }, [refusals]);
   const [activity, setActivity] = useState<string[]>([]);
   useEffect(() => {
     document.title = `CollabEdge — ${translate(locale, 'Interactive demo')}`;
@@ -132,6 +138,7 @@ function Showcase() {
       )
     )
       closeDraft();
+    else setRefusals((count) => count + 1);
   }
   function reset() {
     setState(fixture());
@@ -403,7 +410,10 @@ function Showcase() {
       </main>
       {draft && (
         <CardModal close={closeDraft} label={t('Edit card')}>
-          <div className="mb-5 flex items-center justify-between border-b border-border pb-4">
+          <div
+            ref={dialogTop}
+            className="mb-5 flex scroll-mt-6 items-center justify-between border-b border-border pb-4"
+          >
             <h2 className="text-xl font-semibold">{t('Edit card')}</h2>
             <button className="button secondary" onClick={closeDraft}>
               {t('Close card')}
@@ -578,14 +588,16 @@ function Showcase() {
               </button>
               {/* The board that shows the new title is behind this dialog. */}
               <div role="status">
-                {savedTitle && savedTitle !== draft.original.title && (
-                  <p className="mt-3 text-sm wrap-anywhere">
-                    {t(
-                      'Bob changed the title to “{title}”. Save your own title to see the conflict.',
-                      { title: savedTitle },
-                    )}
-                  </p>
-                )}
+                {!conflict &&
+                  savedTitle &&
+                  savedTitle !== draft.original.title && (
+                    <p className="mt-3 text-sm wrap-anywhere">
+                      {t(
+                        'Bob changed the title to “{title}”. Save a different title to see the conflict.',
+                        { title: savedTitle },
+                      )}
+                    </p>
+                  )}
               </div>
             </div>
           </form>

@@ -8,7 +8,7 @@ Supported locales are `en` (default) and `zh-TW`. Every main screen has a keyboa
 
 ## Theme
 
-Without a choice, pages follow the system light or dark preference. The theme button stores `light` or `dark` in a one-year SameSite=Lax `collabedge_theme` cookie, and the root layout renders it as `data-theme`, so a reload or sign-in keeps the choice without a flash. Any other cookie value is ignored.
+Without a choice, pages follow the system light or dark preference. The theme button stores `light` or `dark` in a one-year SameSite=Lax `collabedge_theme` cookie, and the root layout renders it as `data-theme`, so a reload or sign-in keeps the choice without a flash. Any other cookie value is ignored. Printed pages always use the light colors.
 
 ## Card dialog
 
