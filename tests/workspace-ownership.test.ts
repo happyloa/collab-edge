@@ -9,8 +9,7 @@ import { POST as CREATE_BOARD, createBoardFor } from '../app/api/boards/route';
 import { POST as CREATE_WORKSPACE } from '../app/api/workspaces/route';
 import { translateError } from '../src/i18n/errors';
 import { DEMO, seedDemo } from '../src/db/demo';
-import { boardAccess } from '../src/auth/session';
-import { createSession } from '../src/auth/session';
+import { boardAccess, createSession } from '../src/auth/session';
 import { hashPassword } from '../src/auth/crypto';
 import { LIMITS } from '../src/lib/limits';
 

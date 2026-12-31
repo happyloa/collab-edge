@@ -222,8 +222,8 @@ export const zh = {
   'A teammate changed the title. Your draft is preserved below.':
     '隊友已修改標題。你的草稿已保留在下方。',
   'Simulate teammate edit': '模擬隊友修改',
-  'Bob changed the title to “{title}”. Save your own title to see the conflict.':
-    'Bob 已將標題改為「{title}」。儲存你修改的標題，就會看到衝突。',
+  'Bob changed the title to “{title}”. Save a different title to see the conflict.':
+    'Bob 已將標題改為「{title}」。把標題改成別的再儲存，就會看到衝突。',
   'Check the title and date before saving.': '請確認標題與日期後再儲存。',
   'Show archived boards': '顯示已封存看板',
   'Restore board': '還原看板',

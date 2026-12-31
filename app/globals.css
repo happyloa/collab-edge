@@ -40,27 +40,30 @@
   color: var(--color-foreground);
   color-scheme: light;
 }
-:root[data-theme='dark'] {
-  --theme-icon-light-display: block;
-  --theme-icon-dark-display: none;
-  --color-background: #0f0f0e;
-  --color-surface: #191918;
-  --color-surface-subtle: #232321;
-  --color-foreground: #eeebe4;
-  --color-muted: #a8a59d;
-  --color-border: #2e2e2b;
-  --color-control-border: #77746c;
-  --color-primary: #eeebe4;
-  --color-on-primary: #131312;
-  --color-accent: #ff6a33;
-  --color-success: #7fd39a;
-  --color-destructive: #ff9a8f;
-  --color-warning: #f0c36d;
-  --color-focus: #8fb0ff;
-  --shadow-float: 0 24px 60px -12px #000000a6;
-  color-scheme: dark;
+/* Print always uses the light colors. */
+@media screen {
+  :root[data-theme='dark'] {
+    --theme-icon-light-display: block;
+    --theme-icon-dark-display: none;
+    --color-background: #0f0f0e;
+    --color-surface: #191918;
+    --color-surface-subtle: #232321;
+    --color-foreground: #eeebe4;
+    --color-muted: #a8a59d;
+    --color-border: #2e2e2b;
+    --color-control-border: #77746c;
+    --color-primary: #eeebe4;
+    --color-on-primary: #131312;
+    --color-accent: #ff6a33;
+    --color-success: #7fd39a;
+    --color-destructive: #ff9a8f;
+    --color-warning: #f0c36d;
+    --color-focus: #8fb0ff;
+    --shadow-float: 0 24px 60px -12px #000000a6;
+    color-scheme: dark;
+  }
 }
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --theme-icon-light-display: block;
     --theme-icon-dark-display: none;
@@ -443,6 +446,19 @@ h1 {
     var(--color-primary) 70%,
     var(--color-background)
   );
+}
+@media print {
+  /* Fixed and moved off the screen, which is the page before on paper. */
+  .skip-link {
+    display: none;
+  }
+  /* Paper cannot be scrolled, so nothing may still wait to be revealed. */
+  [data-flow-step],
+  [data-preview],
+  [data-feature] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .loading-bar::after {

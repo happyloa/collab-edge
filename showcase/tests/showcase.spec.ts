@@ -108,12 +108,20 @@ test('public demo preserves conflicts, restores cards and never calls an API', a
   await expect(teammateEdit).toBeEmpty();
   await page.getByRole('button', { name: 'Simulate teammate edit' }).click();
   await expect(teammateEdit).toContainText(
-    'Bob changed the title to “Bob · 1”.',
+    'Bob changed the title to “Bob · 1”. Save a different title',
   );
-  await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByRole('alert')).toContainText(
-    'Your draft is preserved',
-  );
+  // A dialog higher than a phone screen is scrolled down to this button.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const conflict = page.getByRole('alert');
+  const save = page.getByRole('button', { name: 'Save changes' });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await save.scrollIntoViewIfNeeded();
+    await save.click();
+    await expect(conflict).toContainText('Your draft is preserved');
+    await expect(conflict).toBeInViewport({ ratio: 1 });
+  }
+  await expect(teammateEdit).toBeEmpty();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue(
     'My preserved draft',
   );
@@ -216,6 +224,7 @@ test('the card dialog shows its own errors and returns focus when it closes', as
   await expect(dialog.getByRole('alert')).toHaveText(
     'Check the title and date before saving.',
   );
+  await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Close card' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);

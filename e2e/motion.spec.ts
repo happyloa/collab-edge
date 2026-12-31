@@ -65,6 +65,30 @@ test('scroll reveals finish and home fits a narrow viewport', async ({
   ).toBeLessThanOrEqual(375);
 });
 
+test('the landing page prints in full and in light colors', async ({
+  page,
+}) => {
+  await page.emulateMedia({
+    colorScheme: 'light',
+    reducedMotion: 'no-preference',
+  });
+  await page.goto('/');
+  // GSAP hides what is further down until someone scrolls to it.
+  await expect(page.locator('[data-feature][style*="opacity"]')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Toggle color theme' }).click();
+  const root = page.locator('html');
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await page.emulateMedia({ media: 'print' });
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  for (const element of await page
+    .locator('[data-flow-step], [data-preview], [data-feature]')
+    .all())
+    await expect(element).toHaveCSS('opacity', '1');
+  await expect(
+    page.getByRole('link', { name: 'Skip to main content' }),
+  ).toBeHidden();
+});
+
 test('nothing on the landing page fades while it is on screen', async ({
   page,
 }) => {
