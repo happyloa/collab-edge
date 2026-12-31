@@ -18,7 +18,7 @@ export function DeleteAccount({ ownsWorkspace }: { ownsWorkspace: boolean }) {
     <section className="mt-8 border-t border-border pt-5">
       <button
         type="button"
-        className="text-sm text-destructive"
+        className="text-control text-sm text-destructive"
         aria-expanded={open}
         disabled={!ready || busy}
         onClick={() => setOpen((value) => !value)}

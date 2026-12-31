@@ -391,7 +391,7 @@ export function Dashboard() {
                   </form>
                 )}
                 <details className="mt-12 border-t border-border pt-8" open>
-                  <summary className="cursor-pointer text-sm font-semibold text-foreground">
+                  <summary className="text-control cursor-pointer text-sm font-semibold text-foreground">
                     {t('Workspace management')}
                   </summary>
                   <Members

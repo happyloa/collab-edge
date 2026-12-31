@@ -369,6 +369,7 @@ export function BoardColumn({
             </form>
             <div className="flex flex-wrap gap-3">
               <button
+                className="text-control"
                 disabled={index === 0}
                 onClick={() =>
                   mutate({
@@ -383,6 +384,7 @@ export function BoardColumn({
                 {t('Move left')}
               </button>
               <button
+                className="text-control"
                 disabled={index === columns.length - 1}
                 onClick={() =>
                   mutate({
@@ -397,7 +399,7 @@ export function BoardColumn({
                 {t('Move right')}
               </button>
               <button
-                className="text-destructive"
+                className="text-control text-destructive"
                 onClick={() =>
                   mutate({
                     type: 'column.remove',

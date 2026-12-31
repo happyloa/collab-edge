@@ -209,7 +209,7 @@ export function Restore({
     <section className="surface mt-6 p-5">
       <button
         type="button"
-        className="flex items-center gap-2 text-sm font-semibold"
+        className="text-control flex items-center gap-2 text-sm font-semibold"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >

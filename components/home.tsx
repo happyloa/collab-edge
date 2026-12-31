@@ -87,14 +87,17 @@ export function Home({ signedIn }: { signedIn: boolean }) {
           <ThemeToggle />
           {signedIn ? (
             <Link
-              className="inline-flex items-center gap-1 text-sm font-medium text-primary"
+              className="text-control inline-flex items-center gap-1 text-sm font-medium text-primary"
               href="/workspaces"
             >
               {t('Open workspace')}
               <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
           ) : (
-            <Link className="text-sm font-medium text-primary" href="/login">
+            <Link
+              className="text-control text-sm font-medium text-primary"
+              href="/login"
+            >
               {t('Sign in')}
             </Link>
           )}
@@ -160,7 +163,7 @@ export function Home({ signedIn }: { signedIn: boolean }) {
                 </p>
                 <Link
                   href="/register"
-                  className="mt-3 inline-block text-sm text-primary underline underline-offset-4"
+                  className="text-control mt-1.5 inline-block text-sm text-primary underline underline-offset-4"
                 >
                   {t('Create an account')}
                 </Link>
@@ -185,7 +188,7 @@ export function Home({ signedIn }: { signedIn: boolean }) {
             </div>
             <a
               href="https://github.com/happyloa/collab-edge/blob/main/docs/architecture.md"
-              className="inline-flex items-center gap-2 text-sm text-primary"
+              className="text-control inline-flex items-center gap-2 text-sm text-primary"
             >
               {t('Read the architecture')}
               <ArrowUpRight size={16} />
@@ -379,7 +382,10 @@ export function Home({ signedIn }: { signedIn: boolean }) {
       </main>
       <footer className="mx-auto flex max-w-7xl flex-wrap justify-between gap-4 border-t border-border px-5 py-8 text-sm text-muted sm:px-8">
         <span>CollabEdge</span>
-        <a href="https://github.com/happyloa/collab-edge">
+        <a
+          href="https://github.com/happyloa/collab-edge"
+          className="text-control"
+        >
           {t('View source ↗')}
         </a>
       </footer>
