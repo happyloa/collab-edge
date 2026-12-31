@@ -557,9 +557,13 @@ it('keeps incomplete uploads private and rolls back the whole copy when quotas o
   )
     .bind(BACKUP_LIMITS.retainedBytes)
     .run();
+  // This budget never resets, so the message must not advise waiting.
   await expect(
     completeRestore(env.DB, jobId, target.owner),
-  ).rejects.toMatchObject({ status: 429 });
+  ).rejects.toMatchObject({
+    status: 429,
+    message: expect.stringContaining('waiting does not free any') as string,
+  });
   expect(
     await env.DB.prepare('SELECT id FROM boards WHERE id=?')
       .bind(job.boardId)

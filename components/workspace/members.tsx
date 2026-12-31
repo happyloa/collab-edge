@@ -316,7 +316,7 @@ export function Members({
             </button>
           </form>
           <button
-            className="mt-4 text-sm text-destructive"
+            className="mt-2 min-h-11 text-sm text-destructive"
             onClick={() =>
               void run(() => action({ action: 'transfer.decline' }))
             }
@@ -326,10 +326,10 @@ export function Members({
         </div>
       )}
       {detail.canLeave && (
-        <div className="mt-5 flex flex-wrap items-center gap-4 text-sm">
+        <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
           <button
             type="button"
-            className={`text-destructive ${confirmLeave ? 'font-semibold' : ''}`}
+            className={`min-h-11 text-destructive ${confirmLeave ? 'font-semibold' : ''}`}
             onClick={(event) => {
               if (!confirmLeave) {
                 setConfirmLeave(true);
@@ -347,6 +347,7 @@ export function Members({
           {confirmLeave && (
             <button
               type="button"
+              className="min-h-11 px-2"
               onClick={(event) => {
                 focusConfirmButton(event.currentTarget);
                 setConfirmLeave(false);

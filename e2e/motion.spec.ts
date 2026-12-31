@@ -65,11 +65,11 @@ test('scroll reveals finish and home fits a narrow viewport', async ({
   ).toBeLessThanOrEqual(375);
 });
 
-test('the landing page appears once and stays visible when the language changes', async ({
+test('nothing on the landing page fades while it is on screen', async ({
   page,
 }) => {
-  // Tall enough that the steps below the hero are revealed without scrolling.
-  await page.setViewportSize({ width: 1280, height: 2400 });
+  // Tall enough that the steps below the hero are on screen from the start.
+  await page.setViewportSize({ width: 1280, height: 1500 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   type Watch = { frames: number; faded: string[] };
   await page.addInitScript(() => {
@@ -78,10 +78,15 @@ test('the landing page appears once and stays visible when the language changes'
     const sample = () => {
       watch.frames++;
       for (const element of document.querySelectorAll(
-        'h1 > span, [data-story-card], [data-flow-step]',
+        'h1 > span, [data-story-card], [data-flow-step], [data-preview], [data-feature]',
       )) {
+        const { top, bottom } = element.getBoundingClientRect();
         const opacity = Number(getComputedStyle(element).opacity);
-        if (opacity < (last.get(element) ?? 0))
+        if (
+          opacity < (last.get(element) ?? 0) &&
+          top < innerHeight &&
+          bottom > 0
+        )
           watch.faded.push(element.textContent ?? '');
         last.set(element, opacity);
       }
@@ -94,15 +99,9 @@ test('the landing page appears once and stays visible when the language changes'
     page.evaluate(() => (window as unknown as { watch: Watch }).watch);
   await page.goto('/');
   await expect(page.getByRole('radio', { name: 'English' })).toBeEnabled();
-  const steps = page.locator('[data-flow-step]');
-  await expect(steps).toHaveCount(3);
-  // GSAP hides the steps on start and clears their inline styles at the end.
-  await expect(page.locator('[data-flow-step][style*="opacity"]')).toHaveCount(
-    0,
-  );
-  const stepTexts = await steps.allTextContents();
-  const loaded = await watched();
-  expect(loaded.faded.filter((text) => !stepTexts.includes(text))).toEqual([]);
+  // GSAP hides what is further down and clears its inline styles at the end.
+  const waiting = page.locator('[data-feature][style*="opacity"]');
+  await expect(waiting).not.toHaveCount(0);
 
   await setLanguage(page, 'zh-TW');
   await expect(page.getByRole('heading', { level: 1 })).toContainText(
@@ -112,7 +111,11 @@ test('the landing page appears once and stays visible when the language changes'
   await expect
     .poll(async () => (await watched()).frames)
     .toBeGreaterThan(frames + 10);
-  expect((await watched()).faded).toEqual(loaded.faded);
+  await page.locator('[data-features]').scrollIntoViewIfNeeded();
+  await page.mouse.wheel(0, 5000);
+  await expect(waiting).toHaveCount(0);
+  await expect(page.locator('[data-preview]')).toHaveCSS('opacity', '1');
+  expect((await watched()).faded).toEqual([]);
 });
 
 test('reduced motion is respected on first paint and after switching language', async ({

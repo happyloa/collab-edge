@@ -354,6 +354,34 @@ it('submits a column rename from the revision where typing began, then follows t
   await save();
   expect(mutate).toHaveBeenLastCalledWith(rename, 5);
 });
+it('does not let a second column rename conflict with the first one', async () => {
+  const mutate = vi.fn().mockResolvedValue(true);
+  const named = (revision: number, pending: Pending[]) =>
+    boardColumn({ revision, pending, mutate });
+  const own: Pending = {
+    state: 'pending',
+    mutation: {
+      clientMutationId: 'rename',
+      baseRevision: 1,
+      command: {
+        type: 'column.rename',
+        payload: { id: 'backlog', title: state.columns[0]!.title },
+      },
+    },
+  };
+  const { rerender } = render(named(1, [own]));
+  const field = screen.getByDisplayValue<HTMLInputElement>('Backlog');
+  const save = () => act(async () => fireEvent.submit(field.form!));
+  fireEvent.input(field, { target: { value: 'Ideas' } });
+  await save();
+  expect(mutate).not.toHaveBeenCalled();
+  expect(field.value).toBe('Ideas');
+  rerender(named(2, []));
+  await save();
+  expect(mutate.mock.calls).toEqual([
+    [{ type: 'column.rename', payload: { id: 'backlog', title: 'Ideas' } }, 2],
+  ]);
+});
 it('says where a new card went when the filters hide it', async () => {
   const mutate = vi
     .fn<Parameters<typeof BoardColumn>[0]['mutate']>()

@@ -1,4 +1,4 @@
-import { test, expect } from './fixture';
+import { test, expect, waitForKeyboardDrag } from './fixture';
 
 test('a card can be positioned without dragging and the move persists', async ({
   page,
@@ -156,6 +156,7 @@ test('a tall card can be placed between shorter ones', async ({ page }) => {
   await handle(tall).focus();
   await page.keyboard.press('Space');
   await expect(announced).toContainText('end of Backlog');
+  await waitForKeyboardDrag(page);
   await page.keyboard.press('ArrowUp');
   await expect(announced).toContainText('before A1');
   await page.keyboard.press('ArrowRight');

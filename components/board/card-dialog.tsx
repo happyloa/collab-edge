@@ -387,13 +387,12 @@ export function CardDialog({
     return () => {
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected)
         previousFocus.focus();
-      // A card that changed column has a new button, beside its move handle.
+      // A card that changed column has a new button.
       else
         (
-          document
-            .querySelector(`[data-card-handle="${initial.id}"]`)
-            ?.parentElement?.querySelector('button') ??
-          document.querySelector<HTMLElement>('[data-board-heading]')
+          document.querySelector<HTMLElement>(
+            `[data-card-open="${initial.id}"]`,
+          ) ?? document.querySelector<HTMLElement>('[data-board-heading]')
         )?.focus();
     };
   }, [initial.id]);
@@ -968,6 +967,7 @@ export function CardDialog({
                 canModerate={canModerate}
                 readOnly={readOnly}
                 busy={busy}
+                pending={pending}
                 revision={state.board.revision}
                 edit={commentEdit}
                 onEdit={setCommentEdit}

@@ -7,6 +7,7 @@ import {
   type Snapshot,
   type Command,
 } from '../../src/realtime/protocol';
+import type { Pending } from '../../src/realtime/socket-client';
 import type { CardDraft } from '../../src/drafts/store';
 
 type Comment = Snapshot['comments'][number];
@@ -43,6 +44,7 @@ export function CommentList({
   canModerate,
   readOnly,
   busy,
+  pending = [],
   revision,
   edit,
   onEdit,
@@ -55,6 +57,7 @@ export function CommentList({
   canModerate: boolean;
   readOnly: boolean;
   busy: boolean;
+  pending?: Pending[];
   revision: number;
   edit: CommentEdit | null;
   onEdit: (edit: CommentEdit | null) => void;
@@ -71,6 +74,15 @@ export function CommentList({
     !readOnly && comment.actorId === userId && !comment.importedAuthorName;
   const canDelete = (comment: Comment) =>
     !readOnly && (comment.actorId === userId || canModerate);
+  // Until an own edit is confirmed, no revision includes it, so a further change
+  // would conflict with it.
+  const unconfirmed = (comment: Comment) =>
+    pending.some(
+      ({ state, mutation: { command } }) =>
+        state === 'pending' &&
+        command.type === 'comment.update' &&
+        command.payload.id === comment.id,
+    );
   // An imported comment belongs to whoever restored it in the database, so its
   // author is the unverified name from the file, shown on its own line below.
   const authorName = (comment: Comment) =>
@@ -194,13 +206,20 @@ export function CommentList({
                       data-comment-edit={comment.id}
                       className="text-muted underline underline-offset-4 hover:text-foreground"
                       disabled={busy}
-                      onClick={() =>
-                        onEdit({
-                          id: comment.id,
-                          body: comment.body,
-                          baseRevision: revision,
-                        })
+                      aria-disabled={unconfirmed(comment)}
+                      title={
+                        unconfirmed(comment)
+                          ? t('Waiting for server confirmation.')
+                          : undefined
                       }
+                      onClick={() => {
+                        if (!unconfirmed(comment))
+                          onEdit({
+                            id: comment.id,
+                            body: comment.body,
+                            baseRevision: revision,
+                          });
+                      }}
                     >
                       {t('Edit comment')}
                     </button>
@@ -214,7 +233,14 @@ export function CommentList({
                           : 'text-muted underline underline-offset-4 hover:text-destructive'
                       }
                       disabled={busy}
+                      aria-disabled={unconfirmed(comment)}
+                      title={
+                        unconfirmed(comment)
+                          ? t('Waiting for server confirmation.')
+                          : undefined
+                      }
                       onClick={async (event) => {
+                        if (unconfirmed(comment)) return;
                         if (confirmDelete !== comment.id) {
                           setConfirmDelete(comment.id);
                           return;

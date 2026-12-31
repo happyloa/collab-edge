@@ -469,6 +469,8 @@ function Board({
         {settings && !readOnly && (
           <BoardSettings
             initial={settings}
+            current={state.board}
+            held={savingCount > 0}
             mutate={live.mutate}
             close={() => setSettings(null)}
           />

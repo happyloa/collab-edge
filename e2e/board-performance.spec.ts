@@ -1,4 +1,4 @@
-import { test, expect } from './fixture';
+import { test, expect, waitForKeyboardDrag } from './fixture';
 import { writeFile } from 'node:fs/promises';
 import { seedScale } from './seed-scale';
 import type { Snapshot } from '../src/realtime/protocol';
@@ -254,12 +254,7 @@ for (const size of [
     const moveStart = await begin();
     await page.keyboard.press('Space');
     await expect(moving).toHaveAttribute('aria-pressed', 'true');
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        ),
-    );
+    await waitForKeyboardDrag(page);
     await page.keyboard.press('ArrowRight');
     await page.evaluate(
       () =>

@@ -30,6 +30,8 @@ const errors: Record<string, string> = {
     '資料庫已達每日限額，請保留備份並於明天再試。',
   'Restore capacity reached. Keep the backup and try again later.':
     '還原已達容量上限，請保留備份並稍後再試。',
+  'This site has no capacity left for restored boards, and waiting does not free any. Keep the backup.':
+    '本站已沒有可供還原看板的容量，等待也不會釋出空間，請保留備份。',
   'This workspace already has the maximum of 5 boards, including archived ones. Restore into another workspace.':
     '此工作區的看板已達上限（5 個，包含已封存的看板），請改在其他工作區還原。',
   'Another restore needs to finish or be cleaned up first.':
