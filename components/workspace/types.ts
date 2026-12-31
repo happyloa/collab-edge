@@ -18,6 +18,7 @@ export type WorkspaceDetail = {
   }[];
   role: string;
   canTransferOwnership: boolean;
+  canLeave: boolean;
   transfer: {
     fromUserId: string;
     toUserId: string;

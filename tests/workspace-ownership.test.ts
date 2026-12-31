@@ -6,6 +6,8 @@ import {
   patchFor,
 } from '../app/api/workspaces/[workspaceId]/route';
 import { POST as CREATE_BOARD, createBoardFor } from '../app/api/boards/route';
+import { DEMO, seedDemo } from '../src/db/demo';
+import { boardAccess } from '../src/auth/session';
 import { createSession } from '../src/auth/session';
 import { hashPassword } from '../src/auth/crypto';
 
@@ -138,6 +140,12 @@ async function transferDuringWrite(
 it('transfers ownership only after the recipient signs in and confirms a password', async () => {
   const f = await fixture();
   expect((await f.get(f.outsiderId)).status).toBe(403);
+  expect(await (await f.get(f.recipientId)).json()).toMatchObject({
+    canLeave: true,
+  });
+  expect(await (await f.get(f.ownerId)).json()).toMatchObject({
+    canLeave: false,
+  });
   expect(
     (
       await f.patch(f.recipientId, {
@@ -372,6 +380,40 @@ it('rejects stale owner writes after ownership changes before the D1 transaction
         .first(),
     ).toBeNull();
   }
+});
+
+it('keeps demo identities in the shared demo workspace', async () => {
+  await seedDemo(env.DB);
+  const url = `${origin}/api/workspaces/${DEMO.workspace}`;
+  const Cookie = (await createSession(DEMO.Alice, new Request(origin))).split(
+    ';',
+  )[0];
+  expect(
+    await (await GET(new Request(url, { headers: { Cookie } }))).json(),
+  ).toMatchObject({ role: 'EDITOR', canLeave: false });
+  const refused = await PATCH(
+    new Request(url, {
+      method: 'PATCH',
+      headers: { Origin: origin, 'Content-Type': 'application/json', Cookie },
+      body: JSON.stringify({ action: 'leave' }),
+    }),
+  );
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toMatchObject({
+    error: 'The shared demo workspace cannot be left',
+  });
+  await boardAccess(DEMO.Alice, DEMO.board, true);
+});
+
+it('gives demo identities that already left their membership back', async () => {
+  await seedDemo(env.DB);
+  await env.DB.prepare(
+    'DELETE FROM workspace_members WHERE workspace_id=? AND user_id=?',
+  )
+    .bind(DEMO.workspace, DEMO.Alice)
+    .run();
+  await seedDemo(env.DB);
+  expect((await boardAccess(DEMO.Alice, DEMO.board, true)).role).toBe('EDITOR');
 });
 
 it('does not let a member leave after becoming the workspace owner', async () => {

@@ -5,6 +5,7 @@ import { Attachments } from '../components/board/attachments';
 import { ThemeToggle } from '../components/ui/theme';
 import { PasswordInput } from '../components/ui/password-input';
 import { ConnectionStatus } from '../components/ui/connection-status';
+import { Members } from '../components/workspace/members';
 afterEach(cleanup);
 it('announces the actual connection state without showing success while offline', () => {
   const { rerender } = render(<ConnectionStatus status="Connected" />);
@@ -135,4 +136,20 @@ it('provides a keyboard-accessible theme control', () => {
   expect(document.documentElement.dataset.theme).toBe('light');
   expect(document.cookie).toContain('collabedge_theme=light');
   style.mockRestore();
+});
+it('offers to leave a workspace only when the server allows it', () => {
+  const detail = {
+    workspace: { id: 'workspace', name: 'Acme', role: 'EDITOR' },
+    boards: [],
+    members: [],
+    role: 'EDITOR',
+    canTransferOwnership: false,
+    canLeave: true,
+    transfer: null,
+  };
+  const props = { run: vi.fn(), action: vi.fn(), onLeave: vi.fn() };
+  const { rerender } = render(<Members {...props} detail={detail} />);
+  expect(screen.getByRole('button', { name: 'Leave workspace' })).toBeVisible();
+  rerender(<Members {...props} detail={{ ...detail, canLeave: false }} />);
+  expect(screen.queryByRole('button', { name: 'Leave workspace' })).toBeNull();
 });

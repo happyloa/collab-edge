@@ -4,6 +4,8 @@
 
 `Dashboard` owns workspace selection, queries and mutation coordination. `Members` handles invitations, roles, removal, ownership transfer and leaving a workspace; removing a member and leaving each need a second, confirming click. The board list is read again on every visit, so renames and archives made on a board show at once. `DeleteAccount` handles password confirmation and deletion progress. Shared response types live in `components/workspace/types.ts`.
 
+The shared demo workspace cannot be left: nobody can sign in as its owner to invite a demo identity back. The server refuses the request, and the detail response reports `canLeave: false` so the screen hides the button. A demo sign-in also puts back an Alice or Bob membership that was lost before this rule existed.
+
 Each workspace action sets a synchronous pending guard before sending, and controls stay disabled until the request and the query refresh finish; sign-out also waits for it. Failed requests keep their inputs and require an explicit retry. Forms reset when the selected workspace changes, creating an active board clears the archive filter, and a workspace that is no longer accessible falls back to one from the refreshed list. Server authorization, password checks, transaction guards and quotas remain authoritative.
 
 ## Capacity

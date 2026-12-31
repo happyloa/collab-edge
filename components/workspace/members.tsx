@@ -329,7 +329,7 @@ export function Members({
           </button>
         </div>
       )}
-      {detail.role !== 'OWNER' && (
+      {detail.canLeave && (
         <div className="mt-5 flex flex-wrap items-center gap-4 text-sm">
           <button
             type="button"

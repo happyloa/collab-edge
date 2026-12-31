@@ -68,6 +68,7 @@ export const GET = route(async (request) => {
       Boolean(workspace) &&
       workspace?.id !== DEMO.workspace &&
       !demoUsers.has(user.id),
+    canLeave: role !== 'OWNER' && id !== DEMO.workspace,
   });
 });
 const action = z.discriminatedUnion('action', [
@@ -185,6 +186,12 @@ export const patchFor = (workspaceEnv: Env = env) =>
     }
     if (data.action === 'leave') {
       assert(role !== 'OWNER', 409, 'Owners must retain workspace ownership');
+      // Nobody can sign in as the demo owner to invite a demo identity back.
+      assert(
+        id !== DEMO.workspace,
+        403,
+        'The shared demo workspace cannot be left',
+      );
       await guardedWorkspaceWrite(
         workspaceEnv.DB,
         leaveWriteGuard(workspaceEnv.DB, id, user.id),
