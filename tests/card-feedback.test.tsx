@@ -97,6 +97,7 @@ it('reveals a native date editor that emits focus without focusin', () => {
       reconnect={vi.fn()}
       connectionStatus="Connected"
       connectionError=""
+      draftError=""
       ownerId="alice"
       draftLease={null}
       attachmentsEnabled={false}
@@ -236,6 +237,16 @@ it('announces a move only after its exact server receipt, including a no-op move
   rerender({ live: { ...live, activity: [event] } });
   expect(result.current.message).toBe('Moved Launch to Backlog.');
   expect(result.current.cardId).toBe(card.id);
+});
+it('forgets an earlier move when a card is opened, but not one still on its way', async () => {
+  const { result, rerender, live } = movement();
+  await act(() => result.current.move(command));
+  act(() => result.current.reset());
+  expect(result.current.message).toBe('');
+  rerender({ live: { ...live, activity: [event] } });
+  expect(result.current.message).toBe('Moved Launch to Backlog.');
+  act(() => result.current.reset());
+  expect(result.current.message).toBe('');
 });
 it('names the destination on rejected and server-failed moves without announcing success', async () => {
   const { result, rerender, live } = movement();

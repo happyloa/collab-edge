@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../ui/i18n';
 import { byPosition } from '../../src/realtime/board-reducer';
 import type { useBoard } from '../../src/realtime/socket-client';
@@ -87,6 +87,8 @@ export function useCardMovement(
       columnId: item.mutation.command.payload.columnId,
     });
   }, [live.pending]);
+  // Only the message: a move still on its way is reported when it arrives.
+  const reset = useCallback(() => setNotice(null), []);
   async function move(command: Move) {
     const requested: { command: Move; clientMutationId?: string } = { command };
     request.current = requested;
@@ -132,6 +134,7 @@ export function useCardMovement(
   return {
     cardId: notice?.cardId,
     move,
+    reset,
     destination,
     message: notice
       ? t(notice.key, {

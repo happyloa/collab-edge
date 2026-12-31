@@ -122,6 +122,7 @@ test('an author edits and deletes a comment while a teammate follows along', asy
 
 test('a comment the server refuses stays readable in the open card', async ({
   page,
+  context,
 }) => {
   const body = `Refused once ${crypto.randomUUID().slice(0, 8)}`;
   let refuse = true;
@@ -155,7 +156,8 @@ test('a comment the server refuses stays readable in the open card', async ({
   });
   await card.click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Add a comment', { exact: true }).fill(body);
+  const field = dialog.getByLabel('Add a comment', { exact: true });
+  await field.fill(body);
   await dialog.getByRole('button', { name: 'Post comment' }).click();
   // One notice holds both the reason and the text.
   const refused = dialog.getByRole('alert');
@@ -168,4 +170,14 @@ test('a comment the server refuses stays readable in the open card', async ({
   await expect(
     dialog.getByRole('listitem').getByText(body, { exact: true }),
   ).toBeVisible();
+
+  // Nor is it silent when a comment cannot be sent in the first place.
+  await context.setOffline(true);
+  await expect(dialog.getByText('Offline', { exact: true })).toBeAttached();
+  await field.fill('Written offline');
+  await dialog.getByRole('button', { name: 'Post comment' }).click();
+  await expect(field).toBeFocused();
+  await expect(refused).toContainText('Reconnect before submitting.');
+  await expect(refused).toBeInViewport({ ratio: 1 });
+  await expect(field).toHaveValue('Written offline');
 });

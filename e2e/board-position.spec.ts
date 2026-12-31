@@ -1,4 +1,5 @@
 import { test, expect, waitForKeyboardDrag } from './fixture';
+import type { Locator, Page } from '@playwright/test';
 
 test('a card can be positioned without dragging and the move persists', async ({
   page,
@@ -191,6 +192,13 @@ test('a tall card can be placed between shorter ones', async ({ page }) => {
   ).toHaveText(['B1', tall, 'B2', 'B3']);
 });
 
+/** Within the document, because reaching a control may scroll the page. */
+function columnsTop(page: Page) {
+  return page
+    .getByRole('region', { name: 'Board columns' })
+    .evaluate((element) => element.getBoundingClientRect().top + scrollY);
+}
+
 test('the board stays in place while a change waits for confirmation', async ({
   page,
 }) => {
@@ -207,12 +215,7 @@ test('the board stays in place while a change waits for confirmation', async ({
   await expect(
     page.getByRole('status', { name: 'Connection status' }),
   ).toHaveText('Connected');
-  // Within the document, because reaching a control may scroll the page.
-  const top = () =>
-    page
-      .getByRole('region', { name: 'Board columns' })
-      .evaluate((element) => element.getBoundingClientRect().top + scrollY);
-  const settled = await top();
+  const settled = await columnsTop(page);
   holding = true;
   await page
     .getByLabel('New card in Backlog')
@@ -224,7 +227,15 @@ test('the board stays in place while a change waits for confirmation', async ({
   // A shift here, or when the answer arrives, moves the drop targets of a drag.
   const waiting = page.getByText('1 change(s) awaiting confirmation.');
   await expect(waiting).toBeVisible();
-  expect(await top()).toBe(settled);
+  const middle = async (locator: Locator) => {
+    const box = (await locator.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  const link = page.getByRole('link', { name: 'Workspace', exact: true });
+  expect(
+    Math.abs((await middle(waiting)) - (await middle(link))),
+  ).toBeLessThanOrEqual(1);
+  expect(await columnsTop(page)).toBe(settled);
   const exporting = page.getByRole('button', { name: 'Export board JSON' });
   await expect(exporting).toBeDisabled();
   await exporting.press('Enter');
@@ -232,13 +243,59 @@ test('the board stays in place while a change waits for confirmation', async ({
     .getByRole('status')
     .getByText('Connect and finish pending edits before exporting.');
   await expect(reason).toBeInViewport();
-  expect(await top()).toBe(settled);
+  expect(await columnsTop(page)).toBe(settled);
   holding = false;
   for (const deliver of held) deliver();
   await expect(waiting).toHaveCount(0);
   await expect(reason).toHaveCount(0);
   await expect(exporting).toBeEnabled();
-  expect(await top()).toBe(settled);
+  expect(await columnsTop(page)).toBe(settled);
+});
+
+test('the board stays in place on a phone while people come and go', async ({
+  page,
+  context,
+}) => {
+  let announce = (_people: number) => {};
+  await page.routeWebSocket(/\/realtime\//, (socket) => {
+    socket.connectToServer().onMessage((message) => socket.send(message));
+    announce = (people) =>
+      socket.send(
+        JSON.stringify({
+          type: 'presence',
+          users: Array.from({ length: people }, (_, index) => ({
+            userId: `00000000-0000-4000-8000-00000000000${index}`,
+            displayName: `Person ${index}`,
+            status: 'active',
+          })),
+        }),
+      );
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try as Alice' }).click();
+  const connection = page.getByRole('status', { name: 'Connection status' });
+  await expect(connection).toHaveText('Connected');
+  const avatars = page.getByRole('banner').locator('.avatar');
+  await expect(avatars).toHaveCount(1);
+  const tops = async () => {
+    const result: number[] = [];
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 640 });
+      result.push(await columnsTop(page));
+    }
+    return result;
+  };
+  const settled = await tops();
+  // Ten is the most members a workspace can have.
+  for (const people of [2, 3, 10]) {
+    announce(people);
+    await expect(avatars).toHaveCount(people);
+    expect(await tops(), `${people} people`).toEqual(settled);
+  }
+  await context.setOffline(true);
+  await expect(connection).toHaveText('Offline');
+  await expect(avatars).toHaveCount(0);
+  expect(await tops()).toEqual(settled);
 });
 
 test('a refused change stays reachable from a scrolled board', async ({

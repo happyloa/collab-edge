@@ -617,6 +617,12 @@ test('unavailable draft storage keeps inputs and blocks a submission from losing
   });
   const { card, boardId } = await openDemo(page);
   await page.getByRole('button', { name: card.title, exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Archive card' }).click();
+  await dialog.getByRole('button', { name: 'Confirm archive card' }).click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Draft storage is unavailable',
+  );
   await page
     .getByLabel('Description', { exact: true })
     .fill('Keep this in memory');

@@ -102,6 +102,8 @@ export function CommentList({
         ?.focus();
       returnTo.current = null;
     }
+    // The comment is gone, and focus with it: the unsent text took its place.
+    else if (document.activeElement === document.body) editor.current?.focus();
   }, [editingId]);
   function stopEditing(id: string) {
     returnTo.current = id;
@@ -299,6 +301,7 @@ export function CommentList({
           <label className="field">
             {t('Unsent comment edit')}
             <textarea
+              ref={editor}
               data-comment-editor
               aria-label={t('Unsent comment edit')}
               value={edit.body}

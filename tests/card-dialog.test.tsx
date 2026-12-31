@@ -7,10 +7,12 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CardDialog } from '../components/board/card-dialog';
 import {
   DraftError,
+  draftErrorMessage,
   removeDraft,
   saveDraft,
   type CardDraft,
@@ -97,14 +99,19 @@ const retitle = (title: string): Command => ({
   type: 'card.update',
   payload: { id: card.id, title },
 });
+type Props = Partial<ComponentProps<typeof CardDialog>>;
 function open(
   restoredDraft?: CardDraft,
-  { initial = card, state = board(1), pending = [] as Pending[] } = {},
+  { initial = card, state = board(1), pending, ...initialProps }: Props = {},
 ) {
   const mutate = vi.fn().mockResolvedValue(true);
   const moveCard = vi.fn().mockResolvedValue(true);
   const close = vi.fn();
-  const dialog = (state: Snapshot, pending: Pending[] = []) => (
+  const dialog = (
+    state: Snapshot,
+    pending: Pending[] = [],
+    props: Props = {},
+  ) => (
     <CardDialog
       initial={initial}
       state={state}
@@ -115,6 +122,7 @@ function open(
       reconnect={vi.fn()}
       connectionStatus="Connected"
       connectionError=""
+      draftError=""
       ownerId="alice"
       draftLease={{ ownerId: 'alice', epoch: 'epoch' }}
       restoredDraft={restoredDraft}
@@ -122,15 +130,16 @@ function open(
       pending={pending}
       moveCard={moveCard}
       moveMessage=""
+      {...props}
     />
   );
-  const { rerender } = render(dialog(state, pending));
+  const { rerender } = render(dialog(state, pending, initialProps));
   return {
     mutate,
     moveCard,
     close,
-    update: (state: Snapshot, pending?: Pending[]) =>
-      rerender(dialog(state, pending)),
+    update: (state: Snapshot, pending?: Pending[], props?: Props) =>
+      rerender(dialog(state, pending, props)),
   };
 }
 const field = (name: string) =>
@@ -387,6 +396,104 @@ it('turns read-only with a reason when a teammate archives the card, keeping uns
   expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
   expect(field('Unsent comment')).toHaveValue('Half a thought');
   expect(button('Close card')).toHaveFocus();
+});
+
+it('brings the reason to the top each time a change cannot be sent, and at no other time', async () => {
+  const draftError =
+    'Draft storage is full. Remove older drafts here or on your other boards, or keep this tab open.';
+  // The page has already shown this error before the card was opened.
+  const { mutate } = open(undefined, { draftError });
+  expect(screen.getByText(draftError)).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  const content = field('Title').closest('.card-detail-content')!;
+  const press = async (...names: string[]) => {
+    content.scrollTop = 500;
+    for (const name of names)
+      await act(async () => fireEvent.click(button(name)));
+  };
+  type('Add a comment', 'Ready');
+  mutate.mockResolvedValue(false);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await press('Post comment');
+    expect(content.scrollTop).toBe(0);
+    expect(screen.getByRole('alert')).toHaveTextContent(draftError);
+  }
+  await press('Archive card', 'Confirm archive card');
+  expect(content.scrollTop).toBe(0);
+  mutate.mockResolvedValue(true);
+  await press('Post comment');
+  expect(field('Add a comment')).toHaveValue('');
+  expect(content.scrollTop).toBe(500);
+});
+
+it('shows a draft error once when the draft status already says it', async () => {
+  const error = new DraftError('full');
+  vi.mocked(saveDraft).mockRejectedValue(error);
+  const { update } = open();
+  type('Title', 'Too much');
+  update(board(1), [], { draftError: draftErrorMessage(error) });
+  await waitFor(() =>
+    expect(
+      screen.getByRole('status', { name: 'Draft status' }),
+    ).toHaveTextContent(draftErrorMessage(error)),
+  );
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('says why nothing can be changed any more only when that happens in the open card', () => {
+  const reasons = () =>
+    screen.queryAllByText(/board is archived|role does not allow editing/);
+  const archivedBoard = board(2);
+  archivedBoard.board.archived = true;
+  const { update } = open();
+  const content = field('Title').closest('.card-detail-content')!;
+  content.scrollTop = 500;
+  update(archivedBoard, [], { readOnly: true });
+  expect(reasons()).toHaveLength(1);
+  expect(reasons()[0]).toHaveTextContent('This board is archived.');
+  expect(content.scrollTop).toBe(0);
+  update(board(3), [], { readOnly: true });
+  expect(reasons()[0]).toHaveTextContent('your role does not allow editing');
+  update(board(3));
+  expect(reasons()).toHaveLength(0);
+  cleanup();
+  open(undefined, { readOnly: true });
+  expect(reasons()).toHaveLength(0);
+});
+
+it('stops asking about unsent text once it has been sent', async () => {
+  const { update } = open();
+  type('Add a comment', 'Ready');
+  fireEvent.click(button('Close card'));
+  const question = () => screen.queryByText(/^Keep your edits on this device/);
+  expect(question()).toBeVisible();
+  await act(async () => fireEvent.click(button('Post comment')));
+  expect(question()).not.toBeInTheDocument();
+  type('Add a comment', 'Another');
+  expect(question()).not.toBeInTheDocument();
+  type('Add a comment', '');
+
+  // It had focus itself when a retried change arrives with the same text.
+  update(board(1, { title: 'Mine' }), waiting(retitle('Mine')));
+  type('Title', 'Mine');
+  fireEvent.click(button('Close card'));
+  expect(question()!.parentElement).toHaveFocus();
+  update(board(2, { title: 'Mine' }));
+  expect(question()).not.toBeInTheDocument();
+  expect(button('Close card')).toHaveFocus();
+});
+
+it('keeps the reconnect button focusable while the board connects', () => {
+  const reconnect = vi.fn();
+  const { update } = open(undefined, { reconnect });
+  fireEvent.click(button('Reconnect board'));
+  expect(reconnect).toHaveBeenCalledTimes(1);
+  update(board(1), [], { reconnect, connectionStatus: 'Connecting' });
+  // Browsers drop focus from a control that gets disabled.
+  expect(button('Reconnect board')).toBeEnabled();
+  expect(button('Reconnect board')).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(button('Reconnect board'));
+  expect(reconnect).toHaveBeenCalledTimes(1);
 });
 
 it('points to an unsent comment instead of saving nothing in silence', async () => {

@@ -67,12 +67,13 @@ export function CardDialog({
   initial,
   state,
   readOnly: boardReadOnly,
-  mutate,
+  mutate: sendChange,
   close,
   people,
   reconnect,
   connectionStatus,
   connectionError,
+  draftError,
   ownerId,
   canModerate = false,
   draftLease,
@@ -80,7 +81,7 @@ export function CardDialog({
   attention,
   attachmentsEnabled,
   pending,
-  moveCard,
+  moveCard: sendMove,
   moveMessage,
 }: {
   initial: Card;
@@ -92,6 +93,7 @@ export function CardDialog({
   reconnect: () => void;
   connectionStatus: string;
   connectionError: string;
+  draftError: string;
   ownerId: string;
   canModerate?: boolean;
   draftLease: DraftLease | null;
@@ -151,6 +153,9 @@ export function CardDialog({
     ),
   );
   const [busy, setBusy] = useState(false);
+  // Changes that could not even be sent; the reason is at the top.
+  const [refusals, setRefusals] = useState(0);
+  const [openedDraftError] = useState(draftError);
   const [submittingFields, setSubmittingFields] = useState(false);
   const [beforeId, setBeforeId] = useState('');
   const [positionOpen, setPositionOpen] = useState(false);
@@ -191,6 +196,8 @@ export function CardDialog({
         command.payload.id === initial.id,
     );
   const readOnly = boardReadOnly || archived;
+  const [openedReadOnly] = useState(boardReadOnly);
+  const closedToEdits = boardReadOnly && !openedReadOnly;
   // Until these are confirmed there is no revision a further edit could name
   // without conflicting with them.
   const held = unconfirmedWrites(pending, initial.id).length > 0;
@@ -206,6 +213,8 @@ export function CardDialog({
     )
       ? state.board.revision
       : base;
+  const connecting =
+    connectionStatus === 'Connecting' || connectionStatus === 'Syncing';
   const draftStatus = !dirty
     ? ''
     : (saveStatus === 'Saving draft on this device…' && settledStatus) ||
@@ -422,19 +431,32 @@ export function CardDialog({
       dialog.current
         ?.querySelector<HTMLElement>('[data-card-dialog-close]')
         ?.focus();
-  }, [busy, readOnly]);
+  }, [busy, readOnly, confirmClose]);
   // Someone writing a comment may have scrolled past the place for notices.
-  const notices = Children.count(attention) + Number(archived);
+  const notices =
+    Children.count(attention) +
+    Number(archived) +
+    Number(closedToEdits) +
+    refusals;
+  const seenNotices = useRef(notices);
   useEffect(() => {
+    // Focus returns to the control in use first, which may scroll down again.
+    if (busy) return;
+    const added = notices > seenNotices.current;
+    seenNotices.current = notices;
     const content = dialog.current?.querySelector('.card-detail-content');
-    if (!content || notices === 0) return;
+    if (!content || !added) return;
     // Not after all to the field that has just been given focus.
     focusVersion.current += 1;
     content.scrollTop = 0;
-  }, [notices]);
+  }, [notices, busy]);
   useEffect(() => {
     if (confirmClose) closeGuard.current?.focus();
   }, [confirmClose]);
+  // Sending the text settles the question too.
+  useEffect(() => {
+    if (!dirty && !busy) setConfirmClose(false);
+  }, [dirty, busy]);
   /** Why the buttons beside it do not work yet; it takes no space of its own. */
   function heldStatus(className = '') {
     return (
@@ -446,6 +468,15 @@ export function CardDialog({
       </p>
     );
   }
+  async function countRefusal(change: Promise<boolean>) {
+    const sent = await change;
+    if (!sent) setRefusals((count) => count + 1);
+    return sent;
+  }
+  const mutate = (...change: Parameters<typeof sendChange>) =>
+    countRefusal(sendChange(...change));
+  const moveCard = (...move: Parameters<typeof sendMove>) =>
+    countRefusal(sendMove(...move));
   function startBusy() {
     busyFocus.current = document.activeElement;
     setBusy(true);
@@ -565,11 +596,11 @@ export function CardDialog({
             className="icon-button"
             aria-label={t('Reconnect board')}
             title={t('Reconnect board')}
-            onClick={reconnect}
-            disabled={
-              connectionStatus === 'Connecting' ||
-              connectionStatus === 'Syncing'
-            }
+            onClick={() => {
+              if (!connecting) reconnect();
+            }}
+            // Disabling it would drop focus out of the dialog.
+            aria-disabled={connecting}
           >
             <RefreshCw size={17} aria-hidden="true" />
           </button>
@@ -596,10 +627,43 @@ export function CardDialog({
         >
           {t(draftStatus)}
         </p>
+        {(connectionError || connectionStatus === 'Access expired') && (
+          <ApiErrorNotice
+            error={
+              connectionStatus === 'Access expired'
+                ? new ApiError(connectionError, 401, 'UNAUTHENTICATED')
+                : connectionError
+            }
+            className="mb-4"
+          />
+        )}
+        {draftError && draftError !== draftStatus && (
+          <p
+            // Announced again for every change it stops, but not on opening.
+            key={refusals}
+            role={
+              refusals > 0 || draftError !== openedDraftError
+                ? 'alert'
+                : undefined
+            }
+            className="notice attention mb-4"
+          >
+            {t(draftError)}
+          </p>
+        )}
         {archived && !busy && (
           <p role="status" className="notice attention mb-4">
             {t(
               'This card was archived. It can be restored from Archived cards.',
+            )}
+          </p>
+        )}
+        {closedToEdits && (
+          <p role="status" className="notice attention mb-4">
+            {t(
+              state.board.archived
+                ? 'This board is archived. Its history and files remain available read-only.'
+                : 'You can view this board, but your role does not allow editing.',
             )}
           </p>
         )}
@@ -636,16 +700,6 @@ export function CardDialog({
               </button>
             </div>
           </div>
-        )}
-        {(connectionError || connectionStatus === 'Access expired') && (
-          <ApiErrorNotice
-            error={
-              connectionStatus === 'Access expired'
-                ? new ApiError(connectionError, 401, 'UNAUTHENTICATED')
-                : connectionError
-            }
-            className="mb-4"
-          />
         )}
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
           <div className="min-w-0">
@@ -963,7 +1017,7 @@ export function CardDialog({
                 <p
                   role="status"
                   aria-label={t('Card movement')}
-                  className="text-sm text-muted"
+                  className="text-sm wrap-anywhere text-muted"
                 >
                   {moveMessage}
                 </p>
