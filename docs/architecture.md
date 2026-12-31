@@ -110,7 +110,7 @@ BoardRoom 的 Promise queue 讓快照、修改與附件流程跨 `await` 保持�
 
 工作區角色為 OWNER、EDITOR、VIEWER。HTTP API 檢查相應角色；工作區管理寫入在同一 D1 batch 內守衛目前角色。WebSocket 每個 frame 重新檢查應用程式 session 與看板權限，事件與 presence 廣播前以批次查詢重新授權所有接收者，查詢失敗便停止投遞。Access JWT 的入口檢查發生在 Worker 請求／握手，不能把它描述成每個 socket frame 都重新驗證 Access JWT。
 
-註冊、密碼重設、擁有權轉移與刪除帳號有各自交易與保留規則，見[安全文件](security.md)。既有 `braces@3.0.3` 公告以本機修補、回歸測試及具名 audit 例外處理，見[套件文件](dependencies.md)。
+註冊、密碼重設、擁有權轉移與刪除帳號有各自交易與保留規則，見[安全文件](security.md)。目前有兩則具名的高風險 audit 例外：`braces@3.0.3` 已在本機修補並有回歸測試；picomatch 尚無修補，僅用於建置工具。詳見[套件文件](dependencies.md)。
 
 ## 附件、備份與資料保留
 

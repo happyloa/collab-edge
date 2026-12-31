@@ -71,7 +71,7 @@ sequenceDiagram
   end
 ```
 
-The unique board/mutation constraint prevents duplicate writes. A retry retains the original UUID and must belong to the same actor. Column ordering uses one JSON-expanded SQL update, but every changed row still counts toward D1's write allowance.
+The unique board/mutation constraint prevents duplicate writes. A retry retains the original UUID and must belong to the same actor. Reordering the cards of a column uses one JSON-expanded SQL update, but every changed row still counts toward D1's write allowance.
 
 | Failure                                            | Recovery                                                                     |
 | -------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -107,4 +107,4 @@ The homepage and public demo include an illustrated, browser-only scenario selec
 
 ## Remaining priorities
 
-Owner-authenticated production acceptance remains pending. Local workerd, CI and an anonymous Access redirect do not prove it. Manual event compaction and the board restore drill are implemented; database-wide disaster recovery, orphan cleanup and quota recovery need further work. Firefox/WebKit now cover sign-in navigation, keyboard dialogs and history maintenance. Slow devices, real hardware, screen readers and privacy-aware operational metrics need broader validation. See [portfolio handoff](release-status.md) for delivery evidence; the named, locally patched braces high audit exception remains documented in [dependencies](dependencies.md).
+Owner-authenticated production acceptance remains pending. Local workerd, CI and an anonymous Access redirect do not prove it. Manual event compaction and the board restore drill are implemented; database-wide disaster recovery, orphan cleanup and quota recovery need further work. Firefox/WebKit now cover sign-in navigation, keyboard dialogs and history maintenance. Slow devices, real hardware, screen readers and privacy-aware operational metrics need broader validation. See [portfolio handoff](release-status.md) for delivery evidence; the two named high audit exceptions, a locally patched braces and an unpatched picomatch limited to build tooling, are documented in [dependencies](dependencies.md).

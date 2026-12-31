@@ -37,8 +37,8 @@ The initial CodeQL scan found one high-severity CWE-367 race in `scripts/setup-l
 | Event retention            | 5,000 per board; 20,000 globally; 50 MiB payload budget |
 | Attachments                | 10 per card; 10 MiB per file                            |
 | Lifetime upload budget     | 100 MiB globally, including failed reservations         |
-| Upload/download operations | 1,000 per rolling 24 hours globally                     |
-| Demo sessions              | 100 per rolling 24 hours globally                       |
+| Upload/download operations | 1,000 per fixed 24-hour window globally                 |
+| Demo sessions              | 100 per fixed 24-hour window globally                   |
 
 SQL triggers enforce global budgets inside the mutation transaction. Budget exhaustion aborts changes. There is no automatic paid upgrade or quota reset. Deployment defaults to ATTACHMENTS_ENABLED=false. Local development may enable local R2 independently.
 
