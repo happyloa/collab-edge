@@ -244,6 +244,8 @@ export const zh = {
   'No due date': '未設定日期',
   'Clear filters': '清除篩選',
   'No matching cards': '沒有符合條件的卡片',
+  'Added {title}. Clear filters to see it.':
+    '已新增「{title}」，清除篩選後即可看到。',
   'Clear filters to drag cards. Editing remains available.':
     '清除篩選後可拖曳卡片，目前仍可編輯卡片內容。',
   Assignee: '負責人',
@@ -354,6 +356,7 @@ export const zh = {
   'Permanently delete account': '永久刪除帳號',
   'Back to workspaces': '返回工作區',
   'Loading board…': '正在載入看板…',
+  'This board could not be opened': '無法開啟這個看板',
   'Connection status': '連線狀態',
   Workspace: '工作區',
   'Board settings': '看板設定',
@@ -367,6 +370,7 @@ export const zh = {
   'Discard draft': '捨棄草稿',
   'Edit conflict': '編輯衝突',
   'Could not save': '無法儲存',
+  'View details': '查看詳情',
   'Column options': '欄位選項',
   Save: '儲存',
   'Move left': '向左移動',

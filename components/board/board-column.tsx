@@ -1,5 +1,5 @@
 'use client';
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { DragOverlay, useDndContext, useDroppable } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -205,7 +205,8 @@ function Column({
 
 /**
  * The options menu of a column. A bare `details` stays open until its summary
- * is pressed again, so close it on Escape and on a press anywhere else.
+ * is pressed again, so close it on Escape, on a press anywhere else and when
+ * focus moves on, which would leave the focused card hidden under the menu.
  */
 function ColumnOptions({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
@@ -237,7 +238,13 @@ function ColumnOptions({ children }: { children: React.ReactNode }) {
       ref={details}
       // Browsers keep at most one details of the same name open.
       name="column-options"
-      className="column-options text-xs text-muted"
+      className="text-xs text-muted"
+      onBlur={({ currentTarget: menu, relatedTarget: next }) => {
+        // Pressing a button in Safari, or the padding anywhere, focuses an
+        // element around the menu instead; the press must still count.
+        if (next && !menu.contains(next) && !next.contains(menu))
+          menu.open = false;
+      }}
     >
       <summary
         className="icon-button size-9 cursor-pointer list-none"
@@ -258,7 +265,9 @@ export function BoardColumn({
   column,
   index,
   columns,
+  revision,
   cards,
+  hiddenCards,
   readOnly,
   filtered,
   people,
@@ -270,7 +279,10 @@ export function BoardColumn({
   column: Snapshot['columns'][number];
   index: number;
   columns: Snapshot['columns'];
+  revision: number;
   cards: Card[];
+  /** Cards of this column that the active filters leave out. */
+  hiddenCards: Card[];
   readOnly: boolean;
   filtered: boolean;
   people: BoardData['people'];
@@ -280,10 +292,18 @@ export function BoardColumn({
   openCard: (card: Card) => void;
 }) {
   const { t } = useI18n();
+  // The board revision when typing began, so that a rename by someone else
+  // since then is a conflict instead of being overwritten.
+  const renameBase = useRef<number | undefined>(undefined);
+  const [addedId, setAddedId] = useState('');
+  const added = hiddenCards.find((card) => card.id === addedId);
   return (
     <Column column={column}>
       <div className="relative mb-3 flex min-h-11 items-center gap-2 border-t-2 border-foreground pt-1 pl-1">
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
+        <h2
+          className="min-w-0 flex-1 truncate text-sm font-semibold"
+          title={column.title}
+        >
           {column.title}
         </h2>
         <span className="font-mono text-xs text-muted">{cards.length}</span>
@@ -291,15 +311,25 @@ export function BoardColumn({
           <ColumnOptions>
             <form
               className="mb-3 flex gap-2"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                void mutate({
-                  type: 'column.rename',
-                  payload: {
-                    id: column.id,
-                    title: String(new FormData(e.currentTarget).get('title')),
-                  },
-                });
+                const form = e.currentTarget;
+                if (
+                  await mutate(
+                    {
+                      type: 'column.rename',
+                      payload: {
+                        id: column.id,
+                        title: String(new FormData(form).get('title')),
+                      },
+                    },
+                    renameBase.current,
+                  )
+                ) {
+                  // An edited field no longer follows the column's name.
+                  renameBase.current = undefined;
+                  form.reset();
+                }
               }}
             >
               <input
@@ -308,6 +338,9 @@ export function BoardColumn({
                 })}
                 name="title"
                 defaultValue={column.title}
+                onInput={() => {
+                  renameBase.current ??= revision;
+                }}
                 required
                 pattern=".*\S.*"
                 maxLength={160}
@@ -388,17 +421,20 @@ export function BoardColumn({
           onSubmit={async (e) => {
             e.preventDefault();
             const form = e.currentTarget;
+            const id = crypto.randomUUID();
             if (
               await mutate({
                 type: 'card.create',
                 payload: {
-                  id: crypto.randomUUID(),
+                  id,
                   columnId: column.id,
                   title: String(new FormData(form).get('title')),
                 },
               })
-            )
+            ) {
               form.reset();
+              setAddedId(id);
+            }
           }}
         >
           <div className="flex items-center gap-1">
@@ -409,6 +445,7 @@ export function BoardColumn({
                 title: column.title,
               })}
               placeholder={t('Add a card…')}
+              onInput={() => setAddedId('')}
               required
               pattern=".*\S.*"
               maxLength={160}
@@ -422,6 +459,15 @@ export function BoardColumn({
               <Plus size={16} aria-hidden="true" />
             </button>
           </div>
+          <p role="status" className="px-1 text-xs wrap-anywhere text-muted">
+            {added && (
+              <span className="mt-2 block">
+                {t('Added {title}. Clear filters to see it.', {
+                  title: added.title,
+                })}
+              </span>
+            )}
+          </p>
         </form>
       )}
     </Column>

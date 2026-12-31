@@ -33,4 +33,17 @@ test('mobile filters remain discoverable and retain their state when collapsed',
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+
+  // A card that the filters hide would otherwise seem not to have been added.
+  await page.getByLabel('Search cards').fill('no such card');
+  const field = page.getByLabel('New card in Review');
+  await field.fill('Filtered away');
+  await field.press('Enter');
+  const added = page.getByText('Added Filtered away. Clear filters to see it.');
+  await expect(added).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Filtered away', exact: true }),
+  ).toBeVisible();
+  await expect(added).toHaveCount(0);
 });

@@ -96,7 +96,10 @@ for (const mode of [
     await expect(opener).toBeFocused();
     await page.getByRole('button', { name: 'Activity', exact: true }).click();
     const activity = page.getByRole('region', { name: 'Recent activity' });
-    await expect(activity).toBeVisible();
+    await expect(
+      activity.getByRole('heading', { name: 'Recent activity' }),
+    ).toBeFocused();
+    await expect(activity).toBeInViewport();
     await expect(activity.getByRole('listitem').first()).toContainText(
       'card · create',
     );
@@ -364,7 +367,7 @@ test('card dialog handles blank text, file picker cancel, long words and moved c
   ).toBeFocused();
 });
 
-test('column options close on Escape, on a press elsewhere and when another opens', async ({
+test('column options close on Escape, on a press or focus elsewhere and when another opens', async ({
   page,
 }) => {
   await page.goto('/');
@@ -391,4 +394,14 @@ test('column options close on Escape, on a press elsewhere and when another open
   await opener('In Progress').press('Enter');
   await expect(action('In Progress')).toBeVisible();
   await expect(action('Backlog')).toBeHidden();
+  // A press on the padding focuses the page behind, not another control.
+  await action('In Progress')
+    .locator('xpath=../..')
+    .click({ position: { x: 4, y: 4 } });
+  await expect(action('In Progress')).toBeVisible();
+  // Left open, the menu would cover the card that focus moves to.
+  await column('In Progress')
+    .getByRole('button', { name: 'Remove empty column' })
+    .press('Tab');
+  await expect(action('In Progress')).toBeHidden();
 });

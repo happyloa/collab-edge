@@ -5,6 +5,7 @@ import {
   applyEvent,
   applyPatch,
   byPosition,
+  optimistic,
   ordered,
 } from '../src/realtime/board-reducer';
 import {
@@ -170,6 +171,30 @@ describe('security and synchronization', () => {
     expect(() =>
       prepareMutation(archived, { ...rename, baseRevision: 3 }, actorId),
     ).toThrow('This board is archived');
+  });
+  it('rejects a column rename that began before a newer one', () => {
+    const renamed: Snapshot = {
+      ...state,
+      columns: [{ ...state.columns[0]!, title: 'Doing', titleRevision: 2 }],
+    };
+    const rename = (baseRevision: number) =>
+      prepareMutation(
+        renamed,
+        {
+          clientMutationId: crypto.randomUUID(),
+          baseRevision,
+          command: {
+            type: 'column.rename',
+            payload: { id: columnId, title: 'To do' },
+          },
+        },
+        actorId,
+      );
+    expect(() => rename(1)).toThrow(ConflictError);
+    expect(rename(2).columns?.[0]).toMatchObject({
+      title: 'To do',
+      titleRevision: 3,
+    });
   });
   it('salts passwords and verifies in the Workers runtime', async () => {
     const secret = 'a-test-secret-with-at-least-thirty-two-characters';
@@ -423,17 +448,23 @@ describe('card archive', () => {
   });
 });
 it('explains that archived cards keep a column from being removed', () => {
-  expect(() =>
-    prepareMutation(
-      { ...state, cards: [{ ...state.cards[0], archived: true }] },
-      {
-        clientMutationId: crypto.randomUUID(),
-        baseRevision: 2,
-        command: { type: 'column.remove', payload: { id: columnId } },
-      },
-      actorId,
+  const archived = { ...state, cards: [{ ...state.cards[0], archived: true }] };
+  const removal = {
+    clientMutationId: crypto.randomUUID(),
+    baseRevision: 2,
+    command: { type: 'column.remove' as const, payload: { id: columnId } },
+  };
+  expect(() => prepareMutation(archived, removal, actorId)).toThrow(
+    'This column still holds cards, including archived ones.',
+  );
+  // The preview must not hide a column that the server is going to keep.
+  for (const kept of [state, archived])
+    expect(optimistic(kept, removal, actorId)).toBe(kept);
+  expect(
+    optimistic({ ...state, cards: [] }, removal, actorId).columns.map(
+      ({ id }) => id,
     ),
-  ).toThrow('This column still holds cards, including archived ones.');
+  ).not.toContain(columnId);
 });
 describe('comment edits', () => {
   const commentId = crypto.randomUUID(),

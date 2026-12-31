@@ -475,12 +475,17 @@ test('a teammate who joins later is named, and a rejected change leaves no board
     await expect(backlog.getByText('Carol', { exact: true })).toBeVisible();
     await expect(board.getByText('Former member')).toHaveCount(0);
 
+    await board.getByLabel('New card in Backlog').fill('Half typed');
     await backlog.getByLabel('Column options').click();
     await backlog.getByRole('button', { name: 'Remove empty column' }).click();
     const rejected = board
       .getByRole('alert')
       .filter({ hasText: 'Could not save' });
     await expect(rejected).toBeVisible();
+    // The column never left the page, so nothing typed in it is lost.
+    await expect(board.getByLabel('New card in Backlog')).toHaveValue(
+      'Half typed',
+    );
     await expect(
       board.getByRole('button', { name: 'Reconnect board' }),
     ).toHaveCount(0);

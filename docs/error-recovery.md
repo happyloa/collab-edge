@@ -17,6 +17,7 @@
 | 外層 Access redirect 或 API 收到成功狀態的 HTML | ACCESS_REQUIRED                 | 不由 fetch 跟隨 redirect，提供新分頁登入入口 |
 | 登入或敏感操作密碼不正確                        | 401／INVALID_CREDENTIALS        | 修正密碼；不顯示登入失效提示                 |
 | 權限不足                                        | 403／FORBIDDEN                  | 顯示伺服器訊息，不自動重試                   |
+| 看板不存在                                      | 404／NOT_FOUND                  | 顯示找不到頁面，不提供重試                   |
 | 請求限流                                        | 429／RATE_LIMITED               | 顯示 Retry-After 等待時間，不自動重試        |
 | 資料／每日用量耗盡                              | 429／USAGE_LIMIT                | 保留內容，依上限等待或聯絡擁有者             |
 | 離線／網路失敗                                  | 0／NETWORK_ERROR                | 顯示連線提示，查詢最多自動重試一次           |
