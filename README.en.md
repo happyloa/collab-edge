@@ -17,7 +17,7 @@ The public playground is a browser-only simulation with no production API. The p
 
 ## Local development
 
-Requires Node.js 24 and pnpm 12.30.1 (Node.js 25+ has no Corepack: install pnpm directly and use `pnpm` instead of `corepack pnpm`).
+Requires Node.js 24 and pnpm 12.31.0 (Node.js 25+ has no Corepack: install pnpm directly and use `pnpm` instead of `corepack pnpm`).
 
 ```sh
 corepack pnpm install --frozen-lockfile
