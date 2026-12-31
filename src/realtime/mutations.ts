@@ -231,9 +231,19 @@ export function prepareMutation(
           ? next
           : v.titleRevision,
     }));
-  patch.cards = after.cards
-    .filter((v) => changedEntity(previousCards, v))
-    .map((v) => ({
+  const changedCards = after.cards.filter((v) =>
+    changedEntity(previousCards, v),
+  );
+  if (c.type === 'card.move')
+    // Full copies would spend the lifetime event budget on unchanged text.
+    patch.movedCards = changedCards.map(({ id, columnId, position }) => ({
+      id,
+      columnId,
+      position,
+      updatedRevision: next,
+    }));
+  else
+    patch.cards = changedCards.map((v) => ({
       ...v,
       updatedRevision: next,
       titleRevision:

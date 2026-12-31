@@ -6,9 +6,10 @@ function upsert<T extends { id: string }>(items: T[], updates: T[] = []) {
 }
 export function applyPatch(state: Snapshot, patch: Patch): Snapshot {
   const removed = new Set(patch.removedColumns ?? []);
-  const cards = upsert(state.cards, patch.cards).filter(
-    (c) => !removed.has(c.columnId),
-  );
+  const moved = new Map(patch.movedCards?.map((item) => [item.id, item]));
+  const cards = upsert(state.cards, patch.cards)
+    .map((c) => (moved.has(c.id) ? { ...c, ...moved.get(c.id) } : c))
+    .filter((c) => !removed.has(c.columnId));
   const cardIds = new Set(cards.map((c) => c.id));
   const removedComments = new Set(patch.removedComments ?? []);
   return {
