@@ -101,6 +101,7 @@ const errors: Record<string, string> = {
   'This user must register first': '此使用者必須先註冊帳號',
   'Already a member': '此使用者已是成員',
   'Owners must retain workspace ownership': '擁有者目前無法離開自己的工作區',
+  'The shared demo workspace cannot be left': '無法離開共用示範工作區',
   'The owner cannot be removed or demoted': '無法移除擁有者或降低其權限',
   'Too many attempts. Try again later.': '嘗試次數過多，請稍後再試。',
   'Too many password confirmations. Try again later.':

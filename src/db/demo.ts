@@ -17,8 +17,29 @@ export async function seedDemo(binding: D1Database) {
       .from(boards)
       .where(eq(boards.id, DEMO.board))
       .get()
-  )
+  ) {
+    // Demo identities could once leave this workspace, which locked everyone
+    // out of them. Reading first keeps ordinary demo logins free of writes.
+    const present = await db
+      .select({ userId: members.userId })
+      .from(members)
+      .where(eq(members.workspaceId, DEMO.workspace));
+    const missing = [DEMO.Alice, DEMO.Bob].filter(
+      (userId) => !present.some((member) => member.userId === userId),
+    );
+    if (missing.length)
+      await db
+        .insert(members)
+        .values(
+          missing.map((userId) => ({
+            workspaceId: DEMO.workspace,
+            userId,
+            role: 'EDITOR' as const,
+          })),
+        )
+        .onConflictDoNothing();
     return;
+  }
   const columnRows = ['Backlog', 'In Progress', 'Review', 'Done'].map(
     (title, position) => ({
       id: crypto.randomUUID(),
